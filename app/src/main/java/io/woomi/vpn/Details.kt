@@ -51,7 +51,7 @@ import java.util.Date
             if(page==Page.NODES && enabled) CircleIcon(Icons.Rounded.Add,t("Добавить","Add")){m.add()}
         }
         key(page){
-            if(page==Page.APPS){Routing(enabled);return@key}
+            if(page==Page.APPS){Routing(enabled)} else
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom=24.dp),
                 verticalArrangement=Arrangement.spacedBy(9.dp)){
                 if(!enabled && page in listOf(Page.ADD,Page.NODES,Page.NETWORK))Info(t("Для изменения профиля отключи VPN.","Disconnect before editing profiles."))
