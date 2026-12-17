@@ -31,6 +31,7 @@ data class Live(
     val dns: String = "",
     val partial: Boolean = false,
     val relay: String = "",
+    val protocol: String = "WireGuard",
 )
 
 data class Location(val code: String, val ru: String, val en: String, val host: String) {

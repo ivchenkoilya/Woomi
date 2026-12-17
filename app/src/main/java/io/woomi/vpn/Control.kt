@@ -89,7 +89,8 @@ private fun verify(network: Network, lookup: Boolean): Proof? {
 class Control : VpnService() {
     private val worker = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + worker)
-    private val engine by lazy { GoBackend(applicationContext) }
+    private val backend = lazy { GoBackend(applicationContext) }
+    private val engine by backend
     private var running: Job? = null
     private var proof: Deferred<Proof?>? = null
     private var lastPhase = Phase.OFF
@@ -184,6 +185,7 @@ class Control : VpnService() {
                             }
                             try { sharedSession(saved) }
                             catch(e:CancellationException){ throw e }
+                            catch(e:NoDirectory){finish("directory")}
                             catch(e:Exception){ if(BuildConfig.DEBUG) android.util.Log.e("OrbitTest",e.javaClass.simpleName); finish("pool") }
                             return@launch
                         }
@@ -401,7 +403,9 @@ class Control : VpnService() {
         val want = vault.slot()
         val known = old.getOrNull(want-1)
         val nodes = if(known!=null && withContext(Dispatchers.IO){Relay.start(-1,known.args())>0}) old
-                    else findNodes()
+                    else findNodes { done,count->
+                        publish(Live(Phase.STARTING,id=profile.id,reason="$done/$count"))
+                    }
         publicServers.value=nodes
         if(nodes.isEmpty())return finish("pool")
         val first=nodes.getOrNull(want-1)?:nodes.first()
@@ -415,7 +419,7 @@ class Control : VpnService() {
             currentCoroutineContext().ensureActive()
             check(Relay.start(fd.fd,node.args())==0)
             val index=nodes.indexOf(node)+1
-            var s=Live(Phase.CHECKING,id=profile.id,relay=node.ip,dns="Cloudflare · DoH",
+            var s=Live(Phase.CHECKING,id=profile.id,relay=node.ip,protocol=node.protocol,dns="Cloudflare / Google · DoH",
                 locked=isLockdownEnabled,always=isAlwaysOn,reason=index.toString(),rx=totalRx,tx=totalTx)
             publish(s,true)
             var last=SystemClock.elapsedRealtime()
@@ -469,7 +473,7 @@ class Control : VpnService() {
             Relay.stop()
             if(!vault.yes("retry",true))break
         }
-        finish("pool")
+        finish("path")
     }
 
     private fun shutdownTunnel() {
@@ -493,6 +497,7 @@ class Control : VpnService() {
             Relay.bind(null)
             bound=false
         }
+        if (!backend.isInitialized()) return
         expected = true
         try {
             engine.setState(tunnel, Tunnel.State.DOWN, null)
@@ -503,6 +508,7 @@ class Control : VpnService() {
 
     private fun finish(reason: String = "") {
         running?.cancel()
+        if(state.value.phase.busy())publish(state.value.copy(phase=Phase.STOPPING))
         runCatching { shutdownTunnel() }
         vault.put("until", "0")
         publish(if (reason.isEmpty()) Live() else Live(phase = Phase.FAILED, reason = reason), true)

@@ -4,7 +4,7 @@ ndk=${ANDROID_NDK_HOME:-$(ls -dv "$ANDROID_HOME"/ndk/* | tail -1)}
 bin=$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin
 echo "Native build with $ndk"
 root=$PWD
-(cd bridge && go mod tidy)
+(cd bridge && go mod tidy && go test vless.go vless_test.go)
 build(){
  local out="$root/app/src/personal/jniLibs/$1" target="$bin/${2}-linux-android30"
  mkdir -p "$out" "$root/app/src/main/jniLibs/$1"

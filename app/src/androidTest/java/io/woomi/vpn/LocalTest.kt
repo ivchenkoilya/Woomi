@@ -107,7 +107,9 @@ class LocalTest {
         for (n in 0..1) {
             if(n==1){
                 if(publicServers.value.size<2) break
-                v.put("selected",if(results.firstOrNull()==publicServers.value[0].ip)"pool-2" else "pool-1")
+                val other=publicServers.value.filter{it.ip !in results}
+                val picked=other.firstOrNull{it.protocol=="VLESS"} ?: other.first()
+                v.put("selected","pool-${publicServers.value.indexOf(picked)+1}")
             }
             ctx.command("on")
             try{
@@ -116,7 +118,7 @@ class LocalTest {
                     Thread.sleep(1000)
                     val s=state.value
                     if(s.phase!=previous){
-                        report.appendText("pool=${publicServers.value.size} state=${s.phase} reason=${s.reason} in=${s.rx} out=${s.tx} HTTPS=${s.time}\n")
+                        report.appendText("pool=${publicServers.value.size} state=${s.phase} reason=${s.reason} protocol=${s.protocol} in=${s.rx} out=${s.tx} HTTPS=${s.time}\n")
                         previous=s.phase
                     }
                     if(s.phase==Phase.ONLINE){
@@ -128,6 +130,7 @@ class LocalTest {
                 }
             }finally{
                 ctx.command("stop");Thread.sleep(2300)
+                check(state.value.phase==Phase.OFF)
             }
         }
         report.appendText("Distinct confirmed relays = ${results.size}\n")

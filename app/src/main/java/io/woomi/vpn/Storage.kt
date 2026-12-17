@@ -100,7 +100,7 @@ class Vault(private val context: Context) {
 
     fun selected():Profile? {
         val id=str("selected","pool-auto")
-        return if(BuildConfig.PERSONAL && id in setOf("pool-1","pool-2","pool-auto"))
+        return if(BuildConfig.PERSONAL && (id=="pool-auto" || id=="pool-${slot()}" && slot()>0))
             Profile(id,poolName(slot()),"",0,false)
         else list().find{it.id==id}
     }

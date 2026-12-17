@@ -312,6 +312,8 @@ class MainActivity : ComponentActivity() {
     fun toggle() {
         when {
             state.value.phase == Phase.PAUSED -> command("restart")
+            state.value.phase==Phase.STOPPING -> Unit
+            state.value.phase in listOf(Phase.STARTING,Phase.WAITING) -> command("stop")
             state.value.phase.busy() -> vm.confirm = "off"
             else -> connect()
         }

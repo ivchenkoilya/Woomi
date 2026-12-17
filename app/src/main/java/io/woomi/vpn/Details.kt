@@ -131,7 +131,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Статистика", "Statistics"), icon = Icons.Rounded.Insights) {
                                 m.show(Page.DATA)
                             }
-                            Info("WOOMI VPN   ·   0.2.0   /   ORBIT")
+                            Info("WOOMI VPN   ·   0.3.0   /   PULSE")
                         }
                         Page.PROFILE -> {
                             Image(
@@ -160,7 +160,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Исходный код и лицензии", "Source & licenses")) {
                                 a.url("https://github.com/ivchenkoilya/Woomi")
                             }
-                            Info("0.2.0   ·   ORBIT")
+                            Info("0.3.0   ·   PULSE")
                         }
                         Page.NETWORK -> Network(enabled)
                         Page.SAFETY -> {
@@ -368,9 +368,9 @@ fun Nodes(enabled: Boolean) {
             }
         }
         Section(t("Публичные серверы","Public servers"))
-        if(servers.isEmpty()) Info(t("Здесь появятся до двух серверов, которые ответили из твоей сети.","Up to two relays that respond on your network will appear here."))
+        if(servers.isEmpty()) Info(t("Здесь появятся до пяти серверов, которые ответили из твоей сети.","Up to five relays that respond on your network will appear here."))
         servers.forEachIndexed { index,node ->
-            Cell(v.poolName(index+1),node.ip+"  ·  "+node.ms+" ms",
+            Cell(v.poolName(index+1),node.protocol+"  ·  "+node.ip+"  ·  "+node.ms+" ms",
                 if(live.relay==node.ip || !live.phase.busy() && v.selected()?.shared==true && v.slot()==index+1)
                     Icons.Rounded.CheckCircle else Icons.Rounded.Public,
                 end=if(live.relay==node.ip && live.phase==Phase.ONLINE)t("Активен","Active")else "",
@@ -818,7 +818,7 @@ fun Data(s: Live) {
             }
         }
         Cell(
-            if(s.relay.isBlank()) "WireGuard" else "Shadowsocks",
+            s.protocol,
             "↓ " + bytes(s.rx) + "    ↑ " + bytes(s.tx),
             end =
                 if (s.since > 0)

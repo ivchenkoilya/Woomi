@@ -8,6 +8,7 @@ import android.opengl.GLSurfaceView
 import android.os.*
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.Choreographer
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -57,7 +58,7 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
     private var sw=0
     private var sh=0
     private var last=0L
-    private val a=FloatArray(14)
+    private val a=FloatArray(16)
     private val sensors=ctx.getSystemService(SensorManager::class.java)
     @Volatile var color=Color.Black
     @Volatile var phase=Phase.OFF
@@ -70,12 +71,19 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
     @Volatile private var pointerY=0f
     @Volatile private var stretch=0f
     @Volatile private var down=false
-    @Volatile private var interaction=0L
+    @Volatile private var displayedYaw=0f
+    private var lastInput=0L
+    private var wasHolding=false
+    private var omega=0f
     @Volatile private var tapped=-5000L
     @Volatile private var spin=-5000L
     private var originX=0f
     private var originY=0f
     private var draggingCord=false
+    @Volatile private var side=0f
+    @Volatile private var stroked=-5000L
+    private var petting=false
+    private var crossed=false
     private var tapBefore=0L
     private var startAngle=0f
     var react: (Int)->Unit = {}
@@ -110,23 +118,40 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
     override fun onDrawFrame(gl:GL10?){
         if(scene==0L || sw==0 || sh==0)return
         val now=SystemClock.uptimeMillis()
-        val dt=((now-last)/1000f).coerceIn(.001f,.085f)
-        last=now
-        fun smooth(i:Int,value:Float,k:Float=11f){a[i]+=(value-a[i])*min(1f,dt*k)}
+        val time=System.nanoTime()
+        val dt=if(last==0L) .016f else ((time-last)*1e-9f).coerceIn(.001f,.05f)
+        last=time
+        fun smooth(i:Int,value:Float,k:Float=11f){a[i]+=(value-a[i])*(1f-exp(-dt*k))}
         val active=animate && detail>0
         if(active)a[0]=(a[0]+dt)%2000f else a[0]=0f
         val t=a[0]
         val elapsed=(now-tapped)*.001f
-        val holding=down||now-interaction<1250L
+        val holding=down
         val turn=((now-spin)*.001f).coerceIn(0f,1f)
         val idle=.055f*sin(t*1.8f)-.075f
-        if(!holding && abs(a[1]-idle)>PI.toFloat()) a[1]-=sign(a[1]-idle)*2f*PI.toFloat()
-        smooth(1,if(holding)yaw else idle,if(down)20f else 4f)
+        // Critically damped return to the nearest front, keeping some release velocity.
+        if(holding){
+            smooth(1,yaw,39f)
+            omega=((a[1]-displayedYaw)/dt).coerceIn(-7f,7f)
+        } else {
+            val tau=6.283185f
+            val offset=a[1]-idle
+            val delta=offset-round(offset/tau)*tau
+            if(wasHolding)omega*=.42f
+            val decay=exp(-7.8f*dt)
+            val impulse=(omega+7.8f*delta)*dt
+            a[1]=idle+(delta+impulse)*decay
+            omega=(omega-7.8f*impulse)*decay
+        }
+        wasHolding=holding
+        displayedYaw=a[1]
         smooth(2,if(tilt && active)lean else 0f)
         smooth(3,if(holding)pointerX else sin(t*1.16f)*.46f+.11f)
         smooth(4,if(holding)pointerY else cos(t*.91f)*.29f)
         a[5]=if(active && elapsed<.55f) sin(elapsed*5.71f).coerceAtLeast(0f) else 0f
-        smooth(6,stretch,18f)
+        smooth(6,stretch,25f)
+        smooth(14,side,29f)
+        smooth(15,if(active && now-stroked<510L)1f else 0f,13f)
         smooth(7,if(phase==Phase.ONLINE)1f else 0f,if(active)6f else 1000f)
         smooth(8,if(phase==Phase.CHECKING || phase==Phase.STARTING)1f else 0f)
         smooth(9,if(active && elapsed<1.12f)1f else 0f,10f)
@@ -136,6 +161,7 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
         frame(scene,sw,sh,a)
         a[1]=orig
     }
+    fun moving() = down || SystemClock.uptimeMillis()-lastInput<1300L
     override fun performClick():Boolean{
         super.performClick()
         val now=SystemClock.uptimeMillis()
@@ -155,29 +181,41 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
         when(e.actionMasked){
             MotionEvent.ACTION_DOWN->{
                 parent?.requestDisallowInterceptTouchEvent(true)
-                if(now-interaction>1250L) yaw=-.075f
+                yaw=displayedYaw
                 originX=x;originY=y;startAngle=yaw
-                draggingCord=abs(x)<.41f && y in .12f..1.12f && abs(yaw)<.6f
+                draggingCord=abs(x)<.56f && y in .12f..1.12f && abs(yaw)<.6f
+                side=if(abs(x)<.075f)0f else sign(x)
+                petting=y<-.95f && abs(x)<.79f && abs(yaw)<.6f
+                crossed=false
                 down=true
             }
             MotionEvent.ACTION_MOVE->{
-                if(draggingCord) stretch=(d/.79f).coerceIn(0f,1f)
-                else yaw=(startAngle+dx*2.7f).coerceIn(-7f,7f)
+                if(draggingCord) {
+                    stretch=(d/.79f).coerceIn(0f,1f)
+                    if(!crossed && d>.62f && (dy>.43f || abs(dx)>.48f)){
+                        react(1);crossed=true
+                    }
+                } else if(petting && abs(dx)<.73f && abs(dy)<.4f) {
+                    if(!crossed && d>.09f){ react(4);crossed=true }
+                    stroked=now
+                } else {
+                    petting=false
+                    yaw=(startAngle+dx*2.7f).coerceIn(-7f,7f)
+                }
             }
             MotionEvent.ACTION_CANCEL,MotionEvent.ACTION_UP->{
                 down=false
                 if(e.actionMasked==MotionEvent.ACTION_UP) {
-                    if(draggingCord && d>.62f && (dy>.43f || abs(dx)>.48f)) {react(1);toggle()}
+                    if(draggingCord && d>.62f && (dy>.43f || abs(dx)>.48f)) toggle()
                     else if(d<.085f) {
-                        if(phase==Phase.ONLINE && y in .04f.. .43f && abs(x)<.4f)toggle()
-                        else performClick()
+                        if(petting){stroked=now;react(4)} else performClick()
                     } else if(!draggingCord && dy<-.95f && abs(dx)<.3f)swipe()
                 }
                 stretch=0f
                 parent?.requestDisallowInterceptTouchEvent(false)
             }
         }
-        interaction=now;requestRender();return true
+        lastInput=now;return true
     }
 }
 
@@ -193,7 +231,7 @@ fun Pet(s:Live, modifier:Modifier, onSwipe:()->Unit, toggle:()->Unit) {
     val motion=fx>0 && ValueAnimator.areAnimatorsEnabled() && !host.getSystemService(PowerManager::class.java).isPowerSaveMode
     val bg=MaterialTheme.colorScheme.background
     val tilt=v.yes("tilt",true)
-    val label=t("Вуми. Коснись лапки или поверни пальцем","Woomi. Tap or drag to rotate")
+    val label=t("Вуми. Погладь капюшон, коснись лапки или поверни пальцем","Woomi. Tap or drag to rotate")
     AndroidView(factory={scene},modifier=modifier,update={
         it.phase=s.phase;it.detail=fx;it.animate=motion;it.color=bg
         it.tilt=tilt;it.toggle=toggle;it.swipe=onSwipe;it.contentDescription=label
@@ -201,24 +239,33 @@ fun Pet(s:Live, modifier:Modifier, onSwipe:()->Unit, toggle:()->Unit) {
             if(v.yes("haptic",true))it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             sounds.play(i)
         }
-        it.requestRender()
+        if(!motion)it.requestRender()
     })
     DisposableEffect(scene,lifecycle,tilt,motion,fx){
-        val handler=Handler(Looper.getMainLooper())
-        val loop=object:Runnable{
-            override fun run(){
-                scene.requestRender()
-                handler.postDelayed(this,if(!motion)180L else when(fx){3->16L;1->50L;else->32L})
+        val clock=Choreographer.getInstance()
+        // GLSurfaceView coalesces requests when the GPU is busy. No timer or render queue backlog.
+        val loop=object:Choreographer.FrameCallback {
+            var last=0L
+            override fun doFrame(time:Long){
+                val interval=when {
+                    !motion && !scene.moving() -> 160_000_000L
+                    fx==1 && !scene.moving() -> 30_000_000L
+                    fx>=3 || scene.moving() -> 0L
+                    (scene.display?.refreshRate ?: 60f)<110f -> 0L
+                    else -> 14_000_000L
+                }
+                if(time-last>=interval) { scene.requestRender(); last=time }
+                clock.postFrameCallback(this)
             }
         }
         val observer=LifecycleEventObserver{_,event->
             when(event){
-                Lifecycle.Event.ON_RESUME->{scene.onResume();scene.listen(true);handler.post(loop)}
-                Lifecycle.Event.ON_PAUSE->{handler.removeCallbacks(loop);scene.listen(false);scene.onPause()}
+                Lifecycle.Event.ON_RESUME->{scene.onResume();scene.listen(true);clock.postFrameCallback(loop)}
+                Lifecycle.Event.ON_PAUSE->{clock.removeFrameCallback(loop);scene.listen(false);scene.onPause()}
                 else->Unit
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer);handler.removeCallbacks(loop);scene.listen(false) }
+        onDispose { lifecycle.removeObserver(observer);clock.removeFrameCallback(loop);scene.listen(false) }
     }
 }

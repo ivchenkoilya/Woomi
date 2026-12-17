@@ -18,6 +18,20 @@ class DirectoryTest {
         assertNull(readNode(entry.replace(sample,"none:12345")))
     }
 
+    @Test fun websocketTLS(){
+        val link="vless://00112233-4455-6677-8899-aabbccddeeff@9.9.9.9:443?security=tls&type=ws&host=edge.example.org&path=%2Fa%3Fed%3D5"
+        val node=requireNotNull(readNode(link))
+        assertEquals("VLESS",node.protocol)
+        assertTrue(node.args().endsWith("|edge.example.org|edge.example.org|/a?ed=5"))
+        assertEquals(2,decodeFeed(link+"#name\n"+entry).size)
+        for(bad in listOf(link+"&allowInsecure=1",link+"&type=ws",link+"&flow=unknown",
+            link.replace("9.9.9.9","127.0.0.1"),link.replace("ws","tcp"),
+            link.replace("tls","none"),link.replace("edge","bad%0d%0a"),
+            link.replace("%2Fa","%2F%2Fbad"),link.replace("00112233","invalid"))){
+            assertNull(readNode(bad))
+        }
+    }
+
     @Test fun feedFormats(){
         val text=listOf(entry+"#name",entry,entry.replace("8.8.8.8","9.9.9.9")).joinToString("\n")
         for(body in listOf(text,Base64.getEncoder().encodeToString(text.toByteArray()))){

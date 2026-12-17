@@ -7,6 +7,12 @@ import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -379,15 +385,23 @@ fun Home(s: Live, rev: Int) {
     LaunchedEffect(s.resumeAt) {
         while (s.resumeAt>0) {tick=System.currentTimeMillis();delay(1000)}
     }
+    var totals by remember(s.phase) { mutableStateOf(false) }
     val sub = when(s.phase) {
         Phase.ONLINE -> elapsed((SystemClock.elapsedRealtime()-s.since).coerceAtLeast(0)/1000)+
-            "    ↓ "+bytes(s.down)+"/s    ↑ "+bytes(s.up)+"/s"
-        Phase.STARTING -> if(p?.shared==true)t("Подбираю два доступных узла","Finding two available relays") else t("Открываю туннель","Starting tunnel")
+            if(totals) "    ↓ "+bytes(s.rx)+"    ↑ "+bytes(s.tx) else "    ↓ "+bytes(s.down)+"/s    ↑ "+bytes(s.up)+"/s"
+        Phase.STARTING -> when {
+            p?.shared!=true -> t("Открываю туннель","Starting tunnel")
+            s.reason.isEmpty() -> t("Обновляю список серверов","Updating server list")
+            else -> t("Проверяю узлы","Testing relays")+"  ·  "+s.reason
+        }
+        Phase.STOPPING -> t("Закрываю туннель","Closing tunnel")
         Phase.OFF -> t("Поверни Вуми или потяни за шнурки","Spin Woomi or tug the drawstrings")
         Phase.PAUSED -> elapsed(((s.resumeAt-tick)/1000).coerceIn(0,3600))
         Phase.FAILED -> when(s.reason){
             "permission","revoked"->t("Проверь разрешение VPN в Android","Check Android VPN permission")
-            "pool"->t("Нет ответа. Попробуй другую сеть или свой сервер","Try another network or your own server")
+            "pool"->t("Серверы не ответили. Повтори поиск или смени сеть","No relay answered. Retry or switch networks")
+            "directory"->t("Списки серверов недоступны. Проверь интернет","No directory available. Check your internet")
+            "path"->t("Интернет через VPN недоступен. Повтори подбор","No internet through VPN. Try another relay")
             "network"->t("Проверь настройки сети","Check your network settings")
             else->t("Проверь профиль и сеть","Check your profile and network")
         }
@@ -417,7 +431,8 @@ fun Home(s: Live, rev: Int) {
                     fontSize=if(compact)23.sp else 29.sp,letterSpacing=(-.85).sp,lineHeight=34.sp)
             }
             Text(sub,color=soft,fontSize=13.sp,lineHeight=17.sp,textAlign=TextAlign.Center,maxLines=2,
-                modifier=Modifier.padding(16.dp,4.dp))
+                modifier=Modifier.clip(CircleShape).clickable(enabled=on,onClickLabel=t("Скорость или трафик","Speed or totals")){totals=!totals}.padding(16.dp,4.dp))
+            if(on) Throughput(star)
             Pet(s,Modifier.fillMaxWidth().weight(1f),{m.show(Page.DATA)}){a.toggle()}
             Column(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalAlignment=Alignment.CenterHorizontally){
                 Row(Modifier.fillMaxWidth().clip(shape).background(panel).border(1.dp,star.copy(.19f),shape)
@@ -430,7 +445,7 @@ fun Home(s: Live, rev: Int) {
                         Text(if(s.relay.isNotBlank())v.poolName(s.reason.toIntOrNull()?:0) else p?.title(v)?:t("Выбрать сервер","Select server"),
                             fontFamily=Heavy,color=fg,fontWeight=FontWeight.Black,fontSize=18.sp,lineHeight=22.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text(when{
-                            s.relay.isNotBlank()->s.relay+"  ·  Shadowsocks"
+                            s.relay.isNotBlank()->s.relay+"  ·  "+s.protocol
                             p?.shared==true->t("Бесплатно  ·  Без регистрации","Free  ·  No account")
                             else->"WireGuard"
                         },fontSize=12.sp,lineHeight=17.sp,color=soft,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -439,24 +454,17 @@ fun Home(s: Live, rev: Int) {
                     Icon(Icons.Rounded.ChevronRight,null,tint=soft)
                 }
                 Spacer(Modifier.height(if(compact)10.dp else 15.dp))
-                val colors=if(on)listOf(Color(0xFFAF99FF),Color(0xFF93B3FF)) else listOf(Color(0xFFFF9A55),Color(0xFFFF663D))
-                Row(Modifier.fillMaxWidth().height(if(compact)55.dp else 65.dp)
-                        .shadow(10.dp,shape,ambientColor=colors[0],spotColor=colors[1]).clip(shape)
-                        .background(Brush.linearGradient(colors))
-                        .border(1.dp,Color.White.copy(.34f),shape)
-                        .clickable {
-                            if(v.yes("haptic",true))cap.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                            sounds.play(0);a.toggle()
-                        },
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp,Alignment.CenterHorizontally)){
-                    Icon(Icons.Rounded.PowerSettingsNew,null,tint=Ink,modifier=Modifier.size(25.dp))
-                    Text(when {
-                        s.phase==Phase.PAUSED ->t("Продолжить","Resume")
-                        waiting -> t("Остановить","Stop")
-                        active ->t("Отключить","Disconnect")
-                        s.phase==Phase.FAILED -> t("Повторить","Try again")
-                        else -> t("Подключить","Connect")
-                    },color=Ink,fontFamily=Heavy,fontWeight=FontWeight.Black,fontSize=20.sp)
+                PulseSwitch(when {
+                    s.phase==Phase.PAUSED ->t("Продолжить","Resume")
+                    s.phase==Phase.STOPPING ->t("Отключение","Stopping")
+                    waiting -> t("Остановить","Stop")
+                    active ->t("Отключить","Disconnect")
+                    s.phase==Phase.FAILED -> t("Повторить","Try again")
+                    else -> t("Подключить","Connect")
+                },on,waiting,compact,s.phase!=Phase.STOPPING){
+                    if(v.yes("haptic",true))cap.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    sounds.play(0)
+                    a.toggle()
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical=if(compact)1.dp else 7.dp),
                     horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
@@ -472,5 +480,69 @@ fun Home(s: Live, rev: Int) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun Throughput(color:Color) {
+    val history by samples.collectAsStateWithLifecycle()
+    Canvas(Modifier.fillMaxWidth(.56f).height(18.dp)){
+        val series=history.takeLast(28)
+        val peak=(series.maxOfOrNull { it.first+it.second } ?: 0L).coerceAtLeast(1)
+        val step=size.width/28
+        for(i in 0 until 28){
+            val value=series.getOrNull(i+series.size-28)
+            val h=if(value==null) 0f else (value.first+value.second).toFloat()/peak
+            val x=(i+.5f)*step
+            val span=(size.height*.34f)*kotlin.math.sqrt(h)
+            drawLine(color.copy(if(value==null).18f else .88f),Offset(x,center.y-span),
+                Offset(x,center.y+span),step*.46f,StrokeCap.Round)
+        }
+    }
+}
+
+// One tap even when the thumb is moving. The thumb crosses the stitch line
+// only after the tunnel has actually passed the internet check.
+@Composable
+private fun PulseSwitch(label:String,on:Boolean,waiting:Boolean,compact:Boolean,enabled:Boolean,click:()->Unit){
+    val interaction=remember{MutableInteractionSource()}
+    val pressed by interaction.collectIsPressedAsState()
+    val scale=animateFloatAsState(if(pressed).961f else 1f,tween(120),label="press")
+    val travel=animateFloatAsState(if(on)1f else 0f,tween(460),label="slide")
+    val start by animateColorAsState(if(on)Color(0xFFB5A3FF) else Color(0xFFFFAA61),label="top")
+    val end by animateColorAsState(if(on)Color(0xFF8DAAFF) else Color(0xFFFF6737),label="base")
+    val height=if(compact)57.dp else 67.dp
+    val thumb=height-16.dp
+    Box(Modifier.fillMaxWidth().height(height)
+        .graphicsLayer { scaleX=scale.value;scaleY=scale.value }
+        .shadow(9.dp,CircleShape,ambientColor=end,spotColor=end).clip(CircleShape)
+        .background(Brush.linearGradient(listOf(start,end)))
+        .border(1.dp,Color.White.copy(.46f),CircleShape)
+        .clickable(interactionSource=interaction,indication=null,enabled=enabled,role=Role.Button,onClick=click),
+        contentAlignment=Alignment.Center){
+        Canvas(Modifier.fillMaxSize().padding(5.dp)){
+            val h=size.height
+            drawRoundRect(Ink.copy(.30f),cornerRadius=CornerRadius(h/2,h/2),
+                style=Stroke(1.dp.toPx(),cap=StrokeCap.Round,pathEffect=PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(),4.dp.toPx()))))
+            for(i in 0..2)for(dir in listOf(1f,-1f)){
+                val x=(if(dir>0)size.width else 0f)-dir*(17+8*i).dp.toPx()
+                val r=4.dp.toPx()
+                val c=Ink.copy((.53f-i*.145f)*(if(dir>0)1-travel.value else travel.value))
+                for(sign in listOf(1f,-1f))
+                    drawLine(c,Offset(x-dir*r,center.y+r*sign),Offset(x,center.y),2.dp.toPx(),StrokeCap.Round)
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=8.dp)){
+            val width=maxWidth-thumb
+            Box(Modifier.offset{IntOffset((width.toPx()*travel.value).toInt(),0)}.size(thumb)
+                .shadow(4.dp,CircleShape).background(Paper,CircleShape)
+                .border(1.dp,Color.White,CircleShape),contentAlignment=Alignment.Center){
+                if(waiting)CircularProgressIndicator(Modifier.size(33.dp),color=Ink.copy(.54f),strokeWidth=1.5.dp)
+                Icon(when{waiting->Icons.Rounded.Stop;on->Icons.Rounded.Lock;else->Icons.Rounded.PowerSettingsNew},
+                    null,Modifier.size(if(waiting)19.dp else 26.dp),tint=Ink)
+            }
+        }
+        Text(label,Modifier.padding(horizontal=thumb+10.dp),color=Ink,fontFamily=Heavy,
+            fontWeight=FontWeight.Black,fontSize=if(compact)18.sp else 20.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }

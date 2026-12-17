@@ -32,6 +32,7 @@ type hub struct {
     stop context.CancelFunc
     addr string
     cipher ss.Cipher
+    ws *endpoint
     rx,tx atomic.Int64
     doh *http.Transport
     shutdown func()
@@ -48,9 +49,13 @@ func guard(_, _ string, r syscall.RawConn) error {
     return nil
 }
 
+func (h *hub) socket(ctx context.Context,_,_ string)(net.Conn,error){
+    d:=net.Dialer{Timeout:4*time.Second,Control:guard}
+    return d.DialContext(ctx,"tcp4",h.addr)
+}
 func (h *hub) dial(ctx context.Context, target string) (net.Conn,error) {
-    d:=net.Dialer{Timeout:5*time.Second,Control:guard}
-    raw,e:=d.DialContext(ctx,"tcp4",h.addr)
+    if h.ws!=nil{return h.ws.open(ctx,h.socket,target,false)}
+    raw,e:=h.socket(ctx,"","")
     if e!=nil{return nil,e}
     c:=h.cipher.StreamConn(raw)
     c.SetWriteDeadline(time.Now().Add(5*time.Second))
@@ -64,7 +69,12 @@ func (h *hub) dial(ctx context.Context, target string) (net.Conn,error) {
 // DNS is carried over authenticated HTTPS inside the same encrypted transport.
 // This also works when a volunteer server does not offer a UDP relay.
 func (h *hub) resolve(q []byte) ([]byte,error) {
-    req,_:=http.NewRequestWithContext(h.ctx,"POST","https://cloudflare-dns.com/dns-query",bytes.NewReader(q))
+    reply,err:=h.query(q,"https://cloudflare-dns.com/dns-query")
+    if err!=nil && h.ctx.Err()==nil {return h.query(q,"https://dns.google/dns-query")}
+    return reply,err
+}
+func (h *hub) query(q []byte,url string)([]byte,error) {
+    req,_:=http.NewRequestWithContext(h.ctx,"POST",url,bytes.NewReader(q))
     req.Header.Set("Accept","application/dns-message")
     req.Header.Set("Content-Type","application/dns-message")
     c:=http.Client{Transport:h.doh,Timeout:6*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
@@ -130,6 +140,11 @@ func(h *hub) HandleUDP(c adapter.UDPConn){
         id:=c.ID()
         target:=net.JoinHostPort(id.LocalAddress.String(),strconv.Itoa(int(id.LocalPort)))
         if target=="10.116.0.1:53"{h.dns(c,false);return}
+        if h.ws!=nil{
+            r,err:=h.ws.open(h.ctx,h.socket,target,true)
+            if err==nil{packets(c,r,h.rx.Add,h.tx.Add)}
+            return
+        }
         dst:=socks5.ParseAddrString(target);if dst==nil{return}
         addr,e:=net.ResolveUDPAddr("udp4",h.addr);if e!=nil{return}
         lc:=net.ListenConfig{Control:guard}
@@ -160,10 +175,17 @@ func(h *hub) HandleUDP(c adapter.UDPConn){
 func OpenRelay(fd C.int, data *C.char) C.int {
     args:=strings.SplitN(C.GoString(data),"|",3)
     if len(args)!=3{return -1}
-    cipher,e:=ss.PickCipher(args[1],nil,args[2]);if e!=nil{return -1}
-    ctx,stop:=context.WithCancel(context.Background())
-    h:=&hub{ctx:ctx,stop:stop,addr:args[0],cipher:cipher,slots:make(chan struct{},450)}
-    h.doh=&http.Transport{TLSClientConfig:&tls.Config{MinVersion:tls.VersionTLS12},DialContext:func(ctx context.Context,_,_ string)(net.Conn,error){
+    var ws *endpoint
+    var cipher ss.Cipher
+    var e error
+    if args[1]=="vless"{ws,e=parseEndpoint(args[2])}else{cipher,e=ss.PickCipher(args[1],nil,args[2])}
+    if e!=nil{return -1}
+    var ctx context.Context
+    var stop context.CancelFunc
+    if fd<0{ctx,stop=context.WithTimeout(context.Background(),4700*time.Millisecond)}else{ctx,stop=context.WithCancel(context.Background())}
+    h:=&hub{ctx:ctx,stop:stop,addr:args[0],ws:ws,cipher:cipher,slots:make(chan struct{},450)}
+    h.doh=&http.Transport{TLSClientConfig:&tls.Config{MinVersion:tls.VersionTLS12},DialContext:func(ctx context.Context,_,host string)(net.Conn,error){
+        if host=="dns.google:443"{return h.dial(ctx,"8.8.8.8:443")}
         return h.dial(ctx,"1.1.1.1:443")
     },IdleConnTimeout:40*time.Second,MaxIdleConnsPerHost:6}
     if fd<0{

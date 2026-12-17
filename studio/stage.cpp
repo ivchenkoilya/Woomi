@@ -49,14 +49,29 @@ layout(location=3) in vec3 delta;
 uniform mat4 tr;
 uniform vec2 view;
 uniform float morph;
+uniform vec3 path[4];
+uniform vec4 dye;
 out vec3 normal;
 out vec3 world;
 out vec3 local;
 out float tone;
 void main(){
- world=(tr*vec4(p+morph*delta,1.)).xyz;
+ vec3 pos=p+morph*delta;
+ vec3 norm=n;
+ if(dye.a==6.){
+   // One continuous braided tube per Bezier span. Binormal from chest front.
+   float u=p.z, v=1.-u;
+   vec3 a=mix(path[0],path[1],u), b=mix(path[1],path[2],u), c=mix(path[2],path[3],u);
+   vec3 d=mix(a,b,u), e=mix(b,c,u);
+   vec3 axis=normalize(e-d);
+   vec3 i=normalize(cross(axis,vec3(0.,0.,1.)));
+   vec3 j=cross(axis,i);
+   norm=normalize(i*p.x+j*p.y);
+   pos=mix(d,e,u)+.032*(i*p.x+j*p.y);
+ }
+ world=(tr*vec4(pos,1.)).xyz;
  mat3 b=mat3(tr);
- normal=normalize(b*(n/vec3(dot(b[0],b[0]),dot(b[1],b[1]),dot(b[2],b[2]))));
+ normal=normalize(b*(norm/vec3(dot(b[0],b[0]),dot(b[1],b[1]),dot(b[2],b[2]))));
  tone=value;
  local=p;
  gl_Position=vec4(world.x*view.x,(world.y-.02)*view.y,-world.z*.18,1.-world.z*.052);
@@ -93,6 +108,8 @@ void main(){
     if(dye.a==2.) c*=.77;
  }
  if(dye.a==3.) c=dye.rgb*(.78+.22*lit)+vec3(.19,.135,.12)*pow(shine,24.)+edge*.12;
+ if(dye.a==5.) c=dye.rgb*(.54+.52*lit)+vec3(1.,.86,.64)*(.83*pow(shine,20.)+.36*edge);
+ if(dye.a==6.) c+=.16*pow(shine,6.);
  if(dye.a==4.) c=dye.rgb;
  if(dye.a<3.){
    c+=mix(vec3(.51,.28,.21),vec3(.41,.37,.77),mood)*pow(glow,2.);
@@ -102,7 +119,7 @@ void main(){
 })GL";
 const char* flat=R"GL(#version 300 es
 out vec2 uv;
-void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,0.,1.);})GL";
+void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,.999,1.);})GL";
 const char* sky=R"GL(#version 300 es
 precision highp float;
 in vec2 uv;
@@ -152,6 +169,12 @@ void main(){
  c+=stroke*.084*exp(-edge*6.);
  c=mix(c,stroke,(.22+.16*dark)*exp(-edge*205.));
  c+=stroke*.096*exp(-abs(r-1.55)*185.);
+ if(mood>.01){
+    vec2 h=p-vec2(0.,.16);
+    float travel=clockTime*1.72;
+    float spark=length(h-vec2(cos(travel)*1.42,sin(travel)*1.52));
+    c+=mood*vec3(.74,.67,1.)*(exp(-spark*12.)+exp(-spark*46.));
+ }
  vec2 q=vec2(p.x,(p.y+1.505)*6.8);
  float ring=length(q);
  c+=stroke*(.25*exp(-abs(ring-1.31)*40.)+.12*exp(-abs(ring-1.52)*24.));
@@ -187,7 +210,7 @@ GLuint program(const char* v,const char* f){
 }
 struct Vertex{V p,n;float tone;V delta;};
 struct Mesh{
- GLuint vao=0;int count=0;
+ GLuint vao=0;int count=0,skin=0;
  unsigned seed=921853;
  float randf(){seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return (seed%100000)*.00001f;}
  template<class F> void surface(int m,int n,F f,int tufts=0,float len=0,bool reverse=false){
@@ -207,6 +230,7 @@ struct Mesh{
     idx.insert(idx.end(),{k,k+1,b,b,k+1,b+1});
    }
   }
+  skin=(int)idx.size();
   for(int i=0;i<tufts;i++){
    unsigned q=3*unsigned(randf()*(2*m*n));
    auto a=vv[idx[q]],b=vv[idx[q+1]],c=vv[idx[q+2]];
