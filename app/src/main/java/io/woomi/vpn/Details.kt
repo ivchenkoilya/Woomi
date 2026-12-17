@@ -131,7 +131,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Статистика", "Statistics"), icon = Icons.Rounded.Insights) {
                                 m.show(Page.DATA)
                             }
-                            Info("WOOMI VPN   ·   0.3.0   /   PULSE")
+                            Info("WOOMI VPN   ·   0.4.0   /   AURA")
                         }
                         Page.PROFILE -> {
                             Image(
@@ -160,7 +160,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Исходный код и лицензии", "Source & licenses")) {
                                 a.url("https://github.com/ivchenkoilya/Woomi")
                             }
-                            Info("0.3.0   ·   PULSE")
+                            Info("0.4.0   ·   AURA")
                         }
                         Page.NETWORK -> Network(enabled)
                         Page.SAFETY -> {

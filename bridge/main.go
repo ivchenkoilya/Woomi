@@ -33,6 +33,7 @@ type hub struct {
     addr string
     cipher ss.Cipher
     ws *endpoint
+    provider *provider
     rx,tx atomic.Int64
     doh *http.Transport
     shutdown func()
@@ -54,6 +55,7 @@ func (h *hub) socket(ctx context.Context,_,_ string)(net.Conn,error){
     return d.DialContext(ctx,"tcp4",h.addr)
 }
 func (h *hub) dial(ctx context.Context, target string) (net.Conn,error) {
+    if h.provider!=nil{return h.provider.dial(h.ctx,"tcp",target)}
     if h.ws!=nil{return h.ws.open(ctx,h.socket,target,false)}
     raw,e:=h.socket(ctx,"","")
     if e!=nil{return nil,e}
@@ -140,6 +142,25 @@ func(h *hub) HandleUDP(c adapter.UDPConn){
         id:=c.ID()
         target:=net.JoinHostPort(id.LocalAddress.String(),strconv.Itoa(int(id.LocalPort)))
         if target=="10.116.0.1:53"{h.dns(c,false);return}
+        if h.provider!=nil{
+            r,err:=h.provider.dial(h.ctx,"udp",target)
+            if err!=nil{return}
+            defer r.Close()
+            go func(){
+                defer c.Close()
+                buf:=make([]byte,65536)
+                for{
+                    n,e:=r.Read(buf);if e!=nil{return}
+                    count,e:=c.Write(buf[:n]);h.rx.Add(int64(count));if e!=nil{return}
+                }
+            }()
+            buf:=make([]byte,65536)
+            for{
+                c.SetReadDeadline(time.Now().Add(45*time.Second))
+                n,e:=c.Read(buf);if e!=nil{return}
+                count,e:=r.Write(buf[:n]);h.tx.Add(int64(count));if e!=nil{return}
+            }
+        }
         if h.ws!=nil{
             r,err:=h.ws.open(h.ctx,h.socket,target,true)
             if err==nil{packets(c,r,h.rx.Add,h.tx.Add)}
@@ -178,12 +199,20 @@ func OpenRelay(fd C.int, data *C.char) C.int {
     var ws *endpoint
     var cipher ss.Cipher
     var e error
-    if args[1]=="vless"{ws,e=parseEndpoint(args[2])}else{cipher,e=ss.PickCipher(args[1],nil,args[2])}
+    var providerConn *provider
+    if args[1]=="provider"{
+        if registered!=nil{return -1}
+        providerConn,e=startProvider(args[0],args[2])
+    }else if args[1]=="vless"{ws,e=parseEndpoint(args[2])}else{cipher,e=ss.PickCipher(args[1],nil,args[2])}
     if e!=nil{return -1}
     var ctx context.Context
     var stop context.CancelFunc
-    if fd<0{ctx,stop=context.WithTimeout(context.Background(),4700*time.Millisecond)}else{ctx,stop=context.WithCancel(context.Background())}
-    h:=&hub{ctx:ctx,stop:stop,addr:args[0],ws:ws,cipher:cipher,slots:make(chan struct{},450)}
+    if fd<0{ctx,stop=context.WithTimeout(context.Background(),6500*time.Millisecond)}else{ctx,stop=context.WithCancel(context.Background())}
+    if providerConn!=nil{
+        cancel:=stop
+        stop=func(){cancel();providerConn.instance.Close()}
+    }
+    h:=&hub{provider:providerConn,ctx:ctx,stop:stop,addr:args[0],ws:ws,cipher:cipher,slots:make(chan struct{},450)}
     h.doh=&http.Transport{TLSClientConfig:&tls.Config{MinVersion:tls.VersionTLS12},DialContext:func(ctx context.Context,_,host string)(net.Conn,error){
         if host=="dns.google:443"{return h.dial(ctx,"8.8.8.8:443")}
         return h.dial(ctx,"1.1.1.1:443")
@@ -218,4 +247,5 @@ func CountBytes(in C.int) C.longlong {
 
 //export CloseRelay
 func CloseRelay(){mu.Lock();defer mu.Unlock();if h:=current.Swap(nil);h!=nil{h.shutdown()}}
+var registered=protectOutbound(guard)
 func main(){}
