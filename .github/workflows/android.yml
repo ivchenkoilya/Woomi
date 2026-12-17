@@ -5,14 +5,9 @@ on:
     paths-ignore: ["**.md", "docs/**"]
 permissions:
   contents: read
-env:
-  TAG: v0.2.0-test.10
-  REVISION: 3e1ac8bc8db81116d9ac435790152d9c32213132
-  GH_REPO: ivchenkoilya/Woomi
-  DIGEST: 2d3bb97ffefbb44b0912b835abe7bc5591621d4bb091a1221477f4ee60480d29
 jobs:
   checks:
-    if: "!startsWith(github.event.head_commit.message, 'Deliver verified Orbit 10')"
+    if: "!startsWith(github.event.head_commit.message, 'Attach Orbit captures')"
     runs-on: ubuntu-latest
     timeout-minutes: 22
     steps:
@@ -88,40 +83,26 @@ jobs:
           sha256sum --check SHA256SUMS
           zip -j WOOMI-screens.zip screens/*.png
           gh release create "v0.2.0-test.${GITHUB_RUN_NUMBER}" --target "$GITHUB_SHA" --prerelease --title "WOOMI VPN · Orbit · 0.2.0" --notes "Android 11+ • Персональная тестовая сборка. Публичные узлы Shadowsocks для тестов и собственные профили WireGuard. Подпись предназначена только для тестов." WOOMI-VPN-0.2.0.apk SHA256SUMS WOOMI-screens.zip
-  deliver:
-    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Deliver verified Orbit 10')
+  screenshots:
+    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Attach Orbit captures')
     runs-on: ubuntu-latest
     permissions:
       contents: write
       actions: read
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          path: source
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 50094023703
-          name: WOOMI-Android
-      - run: |
-          echo "$DIGEST  WOOMI-VPN-0.2.0.apk" | sha256sum --check
-          sha256sum --check SHA256SUMS
-      - name: Confirm all app sources match the tested artifact and publish
-        env:
+          run-id: 50095879289
+          name: WOOMI-screens
+          path: screens
+      - env:
           GH_TOKEN: ${{ github.token }}
+          TAG: v0.2.0-test.10
         run: |
           set -euo pipefail
-          git -C source diff --exit-code "$REVISION" "$GITHUB_SHA" -- app bridge studio ci/native.sh gradle gradlew gradle.properties build.gradle.kts settings.gradle.kts
-          gh release view "$TAG" --json isDraft,tagName,targetCommitish,assets --jq '[.tagName,.targetCommitish,.isDraft,(.assets|map(.name))]'
-          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
-          for name in WOOMI-VPN-0.2.0.apk SHA256SUMS; do
-            if ! gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fx "$name"; then
-              gh release upload "$TAG" "$name"
-            fi
-          done
-          gh release edit "$TAG" --target "$GITHUB_SHA" --draft=false --prerelease --notes "Android 11+ • Тестовая сборка. Быстрый старт через кнопку «Подключить». Публичные узлы сторонних операторов предназначены только для проверки. Исходная сборка $REVISION. Проверки в Actions #10."
-          gh release view "$TAG" --json assets,url --jq '.url, .assets[].url'
-          mkdir -p audit
-          gh release download "$TAG" --pattern '*.apk' -D audit
-          echo "$DIGEST  audit/WOOMI-VPN-0.2.0.apk" | sha256sum --check
+          test "$(ls screens/*.png | wc -l)" = 5
+          zip -j WOOMI-screens.zip screens/*.png
+          gh release upload "$TAG" WOOMI-screens.zip docs/WOOMI-3D.mp4
+          gh release view "$TAG" --json assets --jq '.assets[].url'
