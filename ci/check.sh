@@ -1,4 +1,5 @@
 #!/bin/bash
+# Capture the installed, signed APK without any profile or traffic on screen.
 set -euo pipefail
 pkg=io.woomi.vpn.preview2
 mkdir -p captures
@@ -8,29 +9,53 @@ adb shell wm density 420
 adb shell cmd uimode night no
 adb shell cmd locale set-app-locales "$pkg" --user 0 --locales ru-RU || true
 adb shell settings put system font_scale 1
-adb shell am start -W -n "$pkg/io.woomi.vpn.MainActivity"
-sleep 6
-capture() {
-  adb shell pidof "$pkg" >/dev/null || { adb logcat -d -b crash | tail -65; exit 1; }
+sleep 5
+focus(){
+  adb shell dumpsys window | grep -m1 'mCurrentFocus=' || true
+}
+ready(){
+  local top
+  for i in {1..10}; do
+    top=$(focus)
+    echo "$top"
+    if [[ "$top" == *"Not Responding"*launcher* || "$top" == *"Not Responding"*Launcher* ]]; then
+      adb shell am force-stop com.google.android.apps.nexuslauncher
+      adb shell am force-stop com.android.launcher3
+      sleep 2
+      adb shell am start -W -n "$pkg/io.woomi.vpn.MainActivity"
+    elif [[ "$top" == *"$pkg/io.woomi.vpn.MainActivity"* ]]; then
+      return 0
+    elif [[ -z "$top" ]]; then
+      if adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F "$pkg/" >/dev/null; then return 0; fi
+    fi
+    sleep 1
+  done
+  adb logcat -d -b crash | tail -35
+  exit 1
+}
+capture(){
+  adb shell pidof "$pkg" >/dev/null || { adb logcat -d -b crash | tail -45; exit 1; }
+  ready
   adb exec-out screencap -p > "captures/$1.png"
 }
+adb shell am start -W -n "$pkg/io.woomi.vpn.MainActivity"
+sleep 7
 capture 01-home
 adb shell input tap 540 1815
-sleep 2
+sleep 3
 capture 02-servers
 adb shell input keyevent BACK
 sleep 3
-adb shell input tap 960 160
-sleep 2
+adb shell input tap 962 164
+sleep 3
 capture 03-settings
 adb shell input keyevent BACK
-sleep 1
+sleep 2
 adb shell cmd uimode night yes
-adb shell am start -W -n "$pkg/io.woomi.vpn.MainActivity"
-sleep 5
+sleep 6
 capture 04-night
 adb shell input swipe 498 814 895 815 350
-sleep 0.35
+sleep 0.2
 capture 05-turn
 adb uninstall "$pkg"
 adb install -r app/build/outputs/apk/personal/debug/*.apk
