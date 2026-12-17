@@ -95,6 +95,10 @@ jobs:
       contents: write
       actions: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3e1ac8bc8db81116d9ac435790152d9c32213132
+          path: source
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -103,136 +107,29 @@ jobs:
       - run: |
           echo "$DIGEST  WOOMI-VPN-0.2.0.apk" | sha256sum --check
           sha256sum --check SHA256SUMS
-      - name: Release the exact tested APK
+      - name: Verify the tested tag and publish the matching preview
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for i in 1 2 3; do
-            if ! gh release view "$TAG" --json tagName; then
-              gh release create "$TAG" --target "$REVISION" --prerelease --title "WOOMI VPN · Orbit · 0.2.0" --notes "Android 11+ • Тестовая сборка. Интерактивный Woomi в 3D. Для быстрого старта нажмите «Подключить». Публичные узлы сторонних операторов предназначены только для тестирования." || { sleep 6; continue; }
-            fi
-            test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$REVISION"
-            for name in WOOMI-VPN-0.2.0.apk SHA256SUMS; do
-              if ! gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fx "$name"; then
-                gh release upload "$TAG" "$name" || true
-              fi
-            done
-            if gh release view "$TAG" --json assets,url --jq '.url, .assets[] | if type=="object" then .url else . end' | tee /tmp/release | grep -F 'WOOMI-VPN-0.2.0.apk'; then
-              cat /tmp/release
-              mkdir -p audit
-              gh release download "$TAG" --pattern '*.apk' -D audit
-              echo "$DIGEST  audit/WOOMI-VPN-0.2.0.apk" | sha256sum --check
-              exit 0
-            fi
-            sleep 7
-          done
-          exit 1
-  images:
-    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Deliver verified Orbit 10')
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 50094023703
-          name: WOOMI-Android
-      - run: |
-          echo "$DIGEST  WOOMI-VPN-0.2.0.apk" | sha256sum --check
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Prepare isolated capture
-        run: |
-          cat > ci/capture.sh <<'SCRIPT'
-          #!/bin/bash
-          # Capture the installed, signed APK without any profile or traffic on screen.
           set -euo pipefail
-          pkg=io.woomi.vpn.preview2
-          mkdir -p captures
-          adb install -r WOOMI-VPN-0.2.0.apk
-          adb shell wm size 1080x2340
-          adb shell wm density 420
-          adb shell cmd uimode night no
-          adb shell cmd locale set-app-locales "$pkg" --user 0 --locales ru-RU || true
-          adb shell settings put system font_scale 1
-          sleep 5
-          focus(){
-            adb shell dumpsys window | grep -m1 'mCurrentFocus=' || true
-          }
-          ready(){
-            local top
-            for i in {1..10}; do
-              top=$(focus)
-              echo "$top"
-              if [[ "$top" == *"Not Responding"*launcher* || "$top" == *"Not Responding"*Launcher* ]]; then
-                adb shell am force-stop com.google.android.apps.nexuslauncher
-                adb shell am force-stop com.android.launcher3
-                sleep 2
-                adb shell am start -W -n "$pkg/io.woomi.vpn.MainActivity"
-              elif [[ "$top" == *"$pkg/io.woomi.vpn.MainActivity"* ]]; then
-                return 0
-              elif [[ -z "$top" ]]; then
-                if adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F "$pkg/" >/dev/null; then return 0; fi
-              fi
-              sleep 1
-            done
-            adb logcat -d -b crash | tail -35
-            exit 1
-          }
-          capture(){
-            adb shell pidof "$pkg" >/dev/null || { adb logcat -d -b crash | tail -45; exit 1; }
-            ready
-            adb exec-out screencap -p > "captures/$1.png"
-          }
-          adb shell am start -W -n "$pkg/io.woomi.vpn.MainActivity"
-          sleep 7
-          capture 01-home
-          adb shell input tap 540 1815
-          sleep 3
-          capture 02-servers
-          adb shell input keyevent BACK
-          sleep 3
-          adb shell input tap 962 164
-          sleep 3
-          capture 03-settings
-          adb shell input keyevent BACK
-          sleep 2
-          adb shell cmd uimode night yes
-          sleep 6
-          capture 04-night
-          adb shell input swipe 498 814 895 815 350
-          sleep 0.2
-          capture 05-turn
-          SCRIPT
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          profile: pixel_7
-          disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-snapshot -no-boot-anim -camera-back none
-          script: bash ci/capture.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: WOOMI-screens
-          path: captures/
-  attach:
-    needs: [deliver, images]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: WOOMI-screens
-          path: shots
-      - run: |
-          zip -j WOOMI-screens.zip shots/*.png
-          gh release upload "$TAG" WOOMI-screens.zip --clobber
-        env:
-          GH_TOKEN: ${{ github.token }}
-
+          test "$(git -C source rev-parse HEAD)" = "$REVISION"
+          gh release view "$TAG" --json isDraft,tagName,targetCommitish,assets --jq '[.tagName,.targetCommitish,.isDraft,(.assets|map(.name))]'
+          test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" = "$REVISION"
+          if ! git -C source ls-remote --exit-code origin "refs/tags/$TAG"; then
+            git -C source push origin "$REVISION:refs/tags/$TAG"
+          fi
+          test "$(git -C source ls-remote origin "refs/tags/$TAG" | cut -f1)" = "$REVISION"
+          for name in WOOMI-VPN-0.2.0.apk SHA256SUMS; do
+            if ! gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fx "$name"; then
+              gh release upload "$TAG" "$name"
+            elif test "$name" = WOOMI-screens.zip; then
+              gh release upload "$TAG" "$name" --clobber
+            fi
+          done
+          if test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true; then
+            gh release edit "$TAG" --draft=false --prerelease
+          fi
+          gh release view "$TAG" --json assets,url --jq '.url, .assets[].url'
+          mkdir -p audit
+          gh release download "$TAG" --pattern '*.apk' -D audit
+          echo "$DIGEST  audit/WOOMI-VPN-0.2.0.apk" | sha256sum --check
