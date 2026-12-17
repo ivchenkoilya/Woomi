@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c091b"><meta name="robots" content="noindex,nofollow">
+<title>WOOMI VPN · Android, подписка и помощь</title>
+<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/aura.css"><script defer src="/aura.js"></script>
+<script type="module" src="/pet.js"></script></head>
+<body>
+<div class="sky" aria-hidden="true"></div>
+<header><a href="/" class="logo" aria-label="Woomi VPN">W<span></span><span></span>MI<b>VPN</b></a>
+<nav><a href="#plans">Тарифы</a><a href="#how">Инструкция</a><a href="#faq">Вопросы</a><a class="capsule" href="https://github.com/ivchenkoilya/Woomi/releases/download/v0.4.0-test.18/WOOMI-VPN-0.4.0.apk" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Скачать APK</a></nav></header>
+<main>
+<section class="hero">
+<div class="visual"><div class="eyebrow"><i></i> ANDROID 11+ &nbsp;·&nbsp; ВЕРСИЯ 0.4</div>
+<h1>Интернет<br><em>под капюшоном</em></h1>
+<div class="scene">
+<div class="ring"></div><i class="planet"></i><i class="spark"></i><i class="moon"></i><i class="ground"></i>
+<button class="pet" aria-label="Поздороваться с Вуми" disabled><canvas width="380" height="426"></canvas></button></div>
+<div class="caption"><span>Коснись Вуми</span><button hidden id="pause">На паузу</button></div>
+<p class="whisper" id="whisper">Уже есть подписка? <a href="#how">Добавь её в приложение</a></p>
+</div>
+<div class="checkout"><article id="plans">
+<div class="row heading"><h2>Подписка</h2><span class="badge" id="mode">Предпросмотр</span></div>
+<p class="muted">Один платёж за весь срок. Без автопродления.</p>
+<div id="periods" role="group" aria-label="Срок подписки"></div>
+<h3>Способ оплаты</h3>
+<div id="methods">
+<button data-method="rub" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg> ЮKassa</button>
+<button data-method="stars" aria-pressed="false"><svg viewBox="0 0 24 24" class="tg"><path d="M21 3 2 11l7 3 9-7-7 8v5l3-3 5 3Z"/></svg> Telegram</button>
+</div>
+<p class="small" id="hint"></p>
+<button class="pay" id="pay" disabled>Загрузка…</button>
+<div class="note" id="note">Загружаем настройки оплаты</div>
+</article>
+<a id="bot" hidden rel="noopener noreferrer" target="_blank">Открыть бота в Telegram ↗</a></div>
+</section>
+<section class="how" id="how">
+<div class="kicker">ПЕРВЫЙ ЗАПУСК</div>
+<h2>Как подключить <em>WOOMI</em></h2>
+<p class="intro">Установи <a href="https://github.com/ivchenkoilya/Woomi/releases/download/v0.4.0-test.18/WOOMI-VPN-0.4.0.apk">APK версии 0.4.0</a> на Android 11 или новее. Версия 0.3 останется на телефоне. Отключи другой VPN перед началом.</p>
+<div class="tabs" role="group" aria-label="Способ подключения"><button aria-pressed="true" data-path="own">Есть подписка</button><button aria-pressed="false" data-path="free">Бесплатный тест</button></div>
+<div class="tutorial">
+<div class="screens"><img loading="lazy" src="/guide/04-night.webp" width="550" height="1188" alt="Главный экран. Карточка Автовыбор расположена над кнопкой Подключить"><img loading="lazy" src="/guide/02-servers.webp" width="550" height="1188" alt="Серверы. Вверху кнопка Добавить подписку, под ней Автовыбор"></div>
+<div>
+<ol id="own">
+<li><b>Открой список серверов</b>На главном экране нажми карточку над оранжевой кнопкой. При первом запуске там написано «Автовыбор». Также можно открыть «Настройки» → «Серверы».</li>
+<li><b>Вставь ссылку или ключ</b>Скопируй у провайдера HTTPS-ссылку на подписку. В WOOMI нажми «Добавить подписку» → «Вставить» → «Добавить». Если у тебя ключ одного сервера, вставь его в то же поле.</li>
+<li><b>Проверь отклик и выбери сервер</b>Нажми «Проверить список». Чтобы подключиться, нажми на название сервера. Кнопка «Пинг» только измеряет задержку.</li>
+<li><b>Разреши подключение</b>В окне «Как работает VPN» прочти условия и нажми «Согласен», затем подтверди запрос Android. Дождись статуса «VPN подключён» и таймера.</li>
+</ol>
+<ol id="free" hidden>
+<li><b>Открой WOOMI 0.4</b>Проверь, что обычный интернет работает. Для этого теста регистрация и ключ не нужны.</li>
+<li><b>Выбери «Автовыбор»</b>Если он уже выбран, нажми «Подключить». Если видишь другой сервер, нажми его карточку и выбери «Найти и подключить» в блоке «Бесплатный тест».</li>
+<li><b>Подтверди разрешения</b>Ознакомься с предупреждением и нажми «Согласен». Разреши Android создать VPN. Открытые узлы принадлежат третьим лицам и могут вести журналы. Не используй их для личных данных.</li>
+<li><b>Дождись проверки</b>Статус «VPN подключён» появится после успешного запроса через туннель. Если узлы не ответили, <a href="#trouble">посмотри подсказки</a>.</li>
+</ol>
+</div></div></section>
+<section class="faq" id="faq">
+<div class="kicker">ПОМОЩЬ</div><h2>Частые вопросы</h2>
+<div class="tabs" role="group" aria-label="Тема вопроса"><button data-topic="access" aria-pressed="true">Подписка</button><button data-topic="network" aria-pressed="false">Связь</button><button data-topic="billing" aria-pressed="false">Оплата</button></div>
+<div id="access">
+<details open><summary>Как обновить подписку и узнать остаток?</summary><p>Открой «Серверы» и нажми название подписки. Нажми «Обновить», чтобы заново получить список, срок и расход. Дата под названием показывает последнее обновление. Если провайдер не прислал лимит, появится «Лимит не указан». У отдельного ключа нет обновления по ссылке. Эта кнопка не продлевает оплаченный срок.</p></details>
+<details><summary>Где скопировать ссылку или ключ?</summary><p>На карточке подписки нажми значок ключа. Выбери «Показать» или «Копировать». Ключ в строке конкретного сервера копирует только его настройки. Значок глобуса открывает сайт провайдера. Ссылку и ключи держи в секрете, их не нужно отправлять в поддержку.</p></details>
+<details><summary>Как добавить ещё одну подписку?</summary><p>Отключи VPN. В разделе «Серверы» снова нажми «Добавить подписку». У каждой будет своя карточка. При удалении карточки оплата у провайдера продолжится.</p></details>
+<details><summary>Почему ссылка не добавляется?</summary><p>Проверь, что скопировал ссылку на конфигурацию целиком. Ссылка для входа в личный кабинет или оплаты не подойдёт. Поддерживаются совместимые варианты VLESS с TLS или REALITY, VMess и Trojan с TLS, Shadowsocks AEAD. Неподдерживаемые настройки и дубликаты могут быть пропущены. Файл WireGuard импортируется отдельно.</p></details>
+<details><summary>Можно сделать скриншот?</summary><p>На обычных экранах — да, если ты не включил дополнительную защиту. Окно с ключом, редактор WireGuard и экран блокировки защищены. Перед отправкой снимка скрой адреса и личные данные.</p></details></div>
+<div id="network" hidden>
+<details open><summary>Что значат цифры в ms и как понять, что VPN работает?</summary><p>До подключения «Пинг» измеряет время ответа TCP-порта. Чем меньше число, тем быстрее отклик. «Проверить список» проверяет показанные серверы. Для остальных нажми «Показать ещё». Даже хороший пинг не подтверждает, что ключ действителен. После подключения WOOMI отдельно проверяет интернет через туннель по HTTPS. На главном экране появятся статус и таймер.</p></details>
+<details id="trouble"><summary>Что делать, если серверы не ответили?</summary><p>Отключи VPN, проверь обычное соединение и сравни Wi-Fi с мобильной сетью. Для публичных узлов повтори подбор позже. Для своей подписки нажми «Обновить», проверь дату окончания и остаток, затем выбери другой сервер. WOOMI не переключает твою подписку на публичный узел автоматически.</p></details>
+<details><summary>Почему пинг есть, а сайты не открываются?</summary><p>Проверь, что статус уже «VPN подключён». Если проверка узла не прошла, попробуй другой из этой подписки. Если проблема только в одном приложении, открой «Приложения» и посмотри, входит ли оно в туннель. При включённой в Android блокировке соединений без VPN интернет может быть недоступен после отключения.</p></details>
+<details><summary>Как отключиться или сменить сервер?</summary><p>На главном экране нажми «Отключить» и подтверди действие. Дождись «VPN выключен». Затем открой карточку над кнопкой, раскрой подписку и нажми на название другого узла.</p></details></div>
+<div id="billing" hidden class="payHelp">
+<details open><summary>Можно ли пользоваться своей подпиской бесплатно?</summary><p>Да. Импорт в тестовую сборку WOOMI бесплатный. Срок и стоимость доступа определяет твой провайдер. Если на карточке тарифа стоит «Демо», посмотреть заказ можно без списаний и без выдачи ключа.</p></details>
+<details><summary>Где появится ссылка после оплаты?</summary><p>Когда продажи открыты, для заказа на сайте вернись в ту же вкладку браузера и нажми «Проверить статус». После подтверждения нажми «Скопировать ссылку». Для заказа в боте смотри личный чат и команду /my. Заново покупать доступ на сайте не нужно.</p></details>
+<details><summary>Деньги списались, а ключа нет. Что делать?</summary><p>Не оплачивай повторно. Проверь «Мой заказ» в исходной вкладке или /my в боте. Если статус не изменился, обратись в поддержку с номером заказа и датой платежа. Для Telegram используй /paysupport. Не отправляй данные карты или ключ VPN.</p></details>
+<details><summary>Будут ли повторные списания?</summary><p>Нет, каждый платёж разовый. Срок указан в днях. Новый заказ выдаёт отдельную подписку, а оставшиеся дни старого доступа к ней не прибавляются.</p></details>
+</div></section>
+</main>
+<footer><span>© WOOMI · 2026</span><a id="support" hidden>Поддержка</a><a id="terms" hidden>Условия и конфиденциальность</a><a href="https://github.com/ivchenkoilya/Woomi" target="_blank" rel="noreferrer">Проект на GitHub ↗</a></footer>
+<dialog id="modal"><div class="row heading"><h2 id="modalTitle"></h2><button class="dismiss" aria-label="Закрыть">×</button></div><p id="message"></p><button id="confirm" class="pay"></button></dialog>
+</body></html>
