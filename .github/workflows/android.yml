@@ -26,15 +26,15 @@ jobs:
             bridge/go.sum
       - run: ./gradlew :app:testPersonalDebugUnitTest :app:assemblePersonalPreview :app:assembleCommercialDebug :app:assemblePersonalDebug :app:assemblePersonalDebugAndroidTest
       - run: |
-          cp app/build/outputs/apk/personal/preview/*.apk WOOMI-VPN-0.1.0.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose WOOMI-VPN-0.1.0.apk
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 WOOMI-VPN-0.1.0.apk
-          sha256sum WOOMI-VPN-0.1.0.apk > SHA256SUMS
+          cp app/build/outputs/apk/personal/preview/*.apk WOOMI-VPN-0.2.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose WOOMI-VPN-0.2.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 WOOMI-VPN-0.2.0.apk
+          sha256sum WOOMI-VPN-0.2.0.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: WOOMI-Android
           path: |
-            WOOMI-VPN-0.1.0.apk
+            WOOMI-VPN-0.2.0.apk
             SHA256SUMS
       - name: Prepare disposable emulator host
         run: |
@@ -78,4 +78,4 @@ jobs:
         run: |
           sha256sum --check SHA256SUMS
           zip -j WOOMI-screens.zip screens/*.png
-          gh release create "v0.1.0-test.${GITHUB_RUN_NUMBER}" --target "$GITHUB_SHA" --prerelease --title "WOOMI VPN · The First Hide · 0.1.0" --notes "Android 11+ • Персональная тестовая сборка. Импортируйте собственный профиль WireGuard. Без встроенных ключей. Подпись предназначена только для тестов." WOOMI-VPN-0.1.0.apk SHA256SUMS WOOMI-screens.zip
+          gh release create "v0.2.0-test.${GITHUB_RUN_NUMBER}" --target "$GITHUB_SHA" --prerelease --title "WOOMI VPN · Orbit · 0.2.0" --notes "Android 11+ • Персональная тестовая сборка. Публичные узлы Shadowsocks для тестов и собственные профили WireGuard. Подпись предназначена только для тестов." WOOMI-VPN-0.2.0.apk SHA256SUMS WOOMI-screens.zip

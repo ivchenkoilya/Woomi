@@ -110,24 +110,7 @@ fun Context.surfaces(s: Live) {
         val ids = mgr.getAppWidgetIds(ComponentName(this, type))
         if (ids.isEmpty()) continue
         val wide = type == Wide::class.java
-        val bmp =
-            BitmapFactory.decodeResource(
-                resources,
-                R.drawable.states,
-                BitmapFactory.Options().apply { inSampleSize = 4 },
-            )
-        val i =
-            when (s.phase) {
-                Phase.ONLINE -> 2
-                Phase.FAILED,
-                Phase.LOST -> 3
-                Phase.STARTING,
-                Phase.CHECKING -> 1
-                else -> 0
-            }
-        val sprite = Bitmap.createBitmap(bmp, i % 2 * 192, i / 2 * 192, 192, 192)
         val r = RemoteViews(packageName, R.layout.pet)
-        r.setImageViewBitmap(R.id.figure, sprite)
         r.setTextViewText(
             R.id.label,
             if (wide && s.phase == Phase.ONLINE) vault.selected()?.title(vault)

@@ -41,9 +41,10 @@ class LocalTest {
         v.put("disclosure", true)
         v.put("mode", 1)
         v.put("apps", setOf("com.android.settings"))
-        ins.startActivitySync(
+        ctx.startActivity(
             Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
+        Thread.sleep(2200)
         ctx.command("on")
         try {
             var ok = false
