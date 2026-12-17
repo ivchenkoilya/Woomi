@@ -60,7 +60,7 @@ struct Studio{
  void draw(const Mesh& mesh,Frame f,V color,int kind=1,float morph=0){
     float m[16]={f.x.x,f.x.y,f.x.z,0,f.y.x,f.y.y,f.y.z,0,f.z.x,f.z.y,f.z.z,0,f.p.x,f.p.y,f.p.z,1};
     glUniformMatrix4fv(tr,1,GL_FALSE,m);glUniform4f(dye,color.x,color.y,color.z,kind);glUniform1f(closing,morph);
-    glBindVertexArray(mesh.vao);glDrawElements(GL_TRIANGLES,mesh.count,GL_UNSIGNED_INT,nullptr);
+    glBindVertexArray(mesh.vao);glDrawArrays(GL_TRIANGLES,0,mesh.count);
  }
  void bead(Frame f,V c,V radii,V color,int mat=1){
     draw(plain,f.shift(c).scale(radii.x,radii.y,radii.z),color,mat);
@@ -73,7 +73,7 @@ struct Studio{
     glViewport(0,0,w,h);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     float unit=min(w/3.38f,h/3.94f);
-    float jump=touch*.146f;
+    float jump=touch*.101f;
     auto mode=[&](GLuint p){
         glUseProgram(p);glUniform2f(glGetUniformLocation(p,"view"),unit*2.f/w,unit*2.f/h);
         glUniform1f(glGetUniformLocation(p,"mood"),linked);
@@ -86,13 +86,14 @@ struct Studio{
     float breath=sin(t*2.7f),twist=sin(t*3.1f);
     float snug=sat(pull+linked+busy*(.49f+.14f*twist));
     Frame root=Frame{}.shift({0,jump,0}).ry(yaw).rz(-yaw*.034f+.04f*wave);
-    Frame chest=root.shift({0,-1.29f,0}).scale(1,1+breath*.017f+touch*.045f,1).shift({0,1.29f,0});
+    Frame chest=root.shift({0,-1.29f,0}).scale(1,1+breath*.017f+touch*.016f,1).shift({0,1.29f,0});
     Frame head=chest.shift({0,.472f,.015f}).rz(tilt+.119f*wave+.029f*twist+.04f*busy-.021f)
         .ry(.081f*eyeX+.12f*busy*twist).rx(eyeY*-.078f+.12f*snug);
     draw(body,chest,red);
     for(float side:{-1.f,1.f})
         draw(foot,root.shift({side*.502f,-1.165f,.562f}).rz(-side*.28f).scale(.352f,.321f,.369f),fur,2);
     draw(orb,chest.shift({0,-.077f,-.044f}).scale(.91f,.228f,.669f),darkred);
+    draw(sleeve,head.shift({0,-.153f,-.187f}).scale(.969f,.734f,.668f),red);
     draw(face,head.shift({0,-.013f,.04f}).scale(.906f,.767f,.733f),fur,2);
     draw(hood,head,red,1,snug);
     float blink=sat(1.f-abs(remainder(t+1.8f,4.12f))*10.f);

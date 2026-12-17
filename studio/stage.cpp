@@ -223,18 +223,21 @@ struct Mesh{
    vv.push_back({tip,(nrm+drift*.36f).unit(),tone*1.12f,delta});
    idx.insert(idx.end(),{k,k+1,k+2});
   }
-  count=(int)idx.size();GLuint vbo,ibo;
+  // Static triangle streams avoid index-buffer shadow copies in emulated GLES.
+  vector<Vertex> stream;
+  stream.reserve(idx.size());
+  for(unsigned i:idx) stream.push_back(vv[i]);
+  count=(int)stream.size();GLuint vbo;
   glGenVertexArrays(1,&vao);glBindVertexArray(vao);
   glGenBuffers(1,&vbo);glBindBuffer(GL_ARRAY_BUFFER,vbo);
-  glBufferData(GL_ARRAY_BUFFER,vv.size()*sizeof(Vertex),vv.data(),GL_STATIC_DRAW);
-  glGenBuffers(1,&ibo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ibo);
-  glBufferData(GL_ELEMENT_ARRAY_BUFFER,idx.size()*4,idx.data(),GL_STATIC_DRAW);
+  glBufferData(GL_ARRAY_BUFFER,stream.size()*sizeof(Vertex),stream.data(),GL_STATIC_DRAW);
   for(unsigned i=0;i<4;i++){
    glVertexAttribPointer(i,i==2?1:3,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)(uintptr_t)((i==3?7:i*3)*4));
    glEnableVertexAttribArray(i);
   }
   glBindVertexArray(0);
-  glDeleteBuffers(1,&vbo);glDeleteBuffers(1,&ibo);
+  // Keep buffers resident until the private EGL context is destroyed.
+  // Early deletion confuses the emulator GLES command encoder.
  }
 };
 Vertex ball(float u,float v){

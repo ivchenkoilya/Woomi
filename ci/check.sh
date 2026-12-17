@@ -67,5 +67,6 @@ adb shell am force-stop "$pkg"
 adb shell appops set "$pkg" ACTIVATE_VPN allow
 timeout 205 adb shell am instrument -w -e class io.woomi.vpn.LocalTest#publicInternet -e egress yes "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/internet.log
 adb exec-out run-as "$pkg" cat files/egress.txt || true
+adb logcat -d -s OrbitTest:I WoomiGL:E | tail -15
 adb logcat -d -b crash | tail -35
 grep 'OK (1 test)' /tmp/internet.log

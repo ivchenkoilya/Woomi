@@ -362,7 +362,6 @@ fun Confirm(s: Live) {
 }
 
 @Composable
-@Composable
 fun Home(s: Live, rev: Int) {
     val a = LocalHost.current
     val m = a.vm

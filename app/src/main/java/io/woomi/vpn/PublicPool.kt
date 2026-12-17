@@ -94,6 +94,7 @@ suspend fun findNodes():List<Node> = coroutineScope {
         "https://raw.githubusercontent.com/Surfboardv2ray/TGParse/main/splitted/ss",
         "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Protocols/ss.txt"
     ).map { url -> async(Dispatchers.IO){ runCatching { download(url) }.getOrDefault(emptyList()) } }.awaitAll()
+    if(BuildConfig.DEBUG) android.util.Log.i("OrbitTest","Candidate counts "+feeds.map{it.size})
     val recent=feeds[0]
     val github=feeds[1].intersectByIp(feeds[2]) + feeds[1] + feeds[2]
     val ordered=(recent.intersectByIp(github)+recent.take(6)+github.take(6)+recent+github).distinctBy{it.ip}

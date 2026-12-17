@@ -184,7 +184,7 @@ class Control : VpnService() {
                             }
                             try { sharedSession(saved) }
                             catch(e:CancellationException){ throw e }
-                            catch(e:Exception){ finish("pool") }
+                            catch(e:Exception){ if(BuildConfig.DEBUG) android.util.Log.e("OrbitTest",e.javaClass.simpleName); finish("pool") }
                             return@launch
                         }
                         val p =
