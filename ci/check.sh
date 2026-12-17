@@ -19,13 +19,14 @@ adb shell input tap 540 1930
 sleep 2
 capture 02-servers
 adb shell input keyevent BACK
-sleep 1
-adb shell input tap 960 150
+sleep 3
+adb shell input tap 960 218
 sleep 2
 capture 03-settings
 adb shell input keyevent BACK
 sleep 1
 adb shell cmd uimode night yes
+adb shell am start -W -n "$pkg/io.woomi.vpn.MainActivity"
 sleep 5
 capture 04-night
 adb uninstall "$pkg"
@@ -34,16 +35,16 @@ adb install -r app/build/outputs/apk/androidTest/personal/debug/*.apk
 adb shell appops set "$pkg" ACTIVATE_VPN allow
 adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
 umask 077
-private=$(mktemp)
-wg genkey > "$private"
-server=$(wg pubkey < "$private")
+echo "Create isolated WireGuard device"
 sudo ip link add dev woomi0 type wireguard
-trap 'sudo ip link del woomi0; rm -f "$private"' EXIT
+trap 'kill "${echopid:-}" "${peerpid:-}" 2>/dev/null || true; sudo ip link del woomi0' EXIT
 sudo ip addr add 10.77.66.1/24 dev woomi0
-sudo wg set woomi0 listen-port 49983 private-key "$private"
-rm -f "$private"
+sudo sh -c 'wg genkey | wg set woomi0 listen-port 49983 private-key /dev/stdin'
+server=$(sudo wg show woomi0 public-key)
+echo "Ephemeral test peer ready"
 sudo ip link set woomi0 up
 python3 -u ci/echo.py &
+echopid=$!
 (
   for attempt in {1..60};do
     if pub=$(adb exec-out run-as "$pkg" cat files/client.pub 2>/dev/null) && [[ "$pub" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
@@ -54,7 +55,8 @@ python3 -u ci/echo.py &
     sleep 1
   done
 ) &
-adb shell am instrument -w -e publicKey "$server" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/instrument.log
+peerpid=$!
+timeout 110 adb shell am instrument -w -e publicKey "$server" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/instrument.log
 sudo wg show woomi0 transfer | cut -f2-
 adb logcat -d -b crash | tail -35
 grep 'OK (1 test)' /tmp/instrument.log
