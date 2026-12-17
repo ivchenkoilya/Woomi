@@ -13,6 +13,17 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+          cache-dependency-path: bridge/go.mod
+      - run: bash ci/native.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-lock
+          path: |
+            bridge/go.mod
+            bridge/go.sum
       - run: ./gradlew :app:testPersonalDebugUnitTest :app:assemblePersonalPreview :app:assembleCommercialDebug :app:assemblePersonalDebug :app:assemblePersonalDebugAndroidTest
       - run: |
           cp app/build/outputs/apk/personal/preview/*.apk WOOMI-VPN-0.1.0.apk
