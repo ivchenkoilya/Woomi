@@ -1,6 +1,7 @@
 # Материалы и зависимости
 
 - Персонаж смоделирован в C++ по референсам владельца проекта. Изображения в APK для иконки и виджета получены из рендера той же геометрии. Звуки приложения синтезированы для WOOMI.
+- [Gorilla WebSocket 1.5.3](https://github.com/gorilla/websocket/tree/v1.5.3) © 2013 The Gorilla WebSocket Authors, [BSD-2-Clause](docs/websocket-license.md).
 - [tun2socks 2.6.0](https://github.com/xjasonlyu/tun2socks/tree/v2.6.0) © 2019 Jason Lyu, [MIT](docs/tun2socks-license.md). Использованы сетевой стек, адаптеры и библиотека Shadowsocks.
 - [gVisor](https://github.com/google/gvisor), [btree](https://github.com/google/btree) — Apache 2.0. [Go](https://go.dev/LICENSE), [x/crypto](https://github.com/golang/crypto), [x/sys](https://github.com/golang/sys) и [x/time](https://github.com/golang/time) распространяются на условиях BSD. Версии модулей закреплены в [go.mod](bridge/go.mod) и [go.sum](bridge/go.sum).
 - Источники узлов указаны в [README](README.md). Их списки меняются, содержимое не включено в пакет. Согласие на подключение к публичному узлу не даёт разрешения продавать доступ.
