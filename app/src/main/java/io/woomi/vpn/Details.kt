@@ -62,7 +62,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                 lineHeight = 29.sp,
             )
             if (page == Page.NODES && enabled)
-                CircleIcon(Icons.Rounded.Add, t("Добавить", "Add")) { m.add() }
+                CircleIcon(Icons.Rounded.Add, t("Добавить", "Add")) { if(BuildConfig.PERSONAL)m.importBook=true else m.add() }
         }
         key(page) {
             if (page == Page.APPS) {
@@ -148,12 +148,12 @@ fun Details(page: Page, s: Live, rev: Int) {
                                 fontSize = 25.sp,
                             )
                             Cell(
-                                t("Локальный профиль", "Local profile"),
+                                t("Мои подписки", "My subscriptions"),
                                 if (BuildConfig.PERSONAL)
-                                    t("Личное тестирование · бесплатно", "Personal testing · free")
+                                    t("Добавление и управление", "Add and manage")
                                 else t("Собственные конфигурации", "Your configurations"),
-                            )
-                            Cell(t("Мои серверы", "My servers"), end = v.list().size.toString()) {
+                            ){m.show(Page.NODES)}
+                            Cell(t("Мои серверы", "My servers"), end = (v.list().size+v.set("subs").size).toString()) {
                                 m.show(Page.NODES)
                             }
                             Cell(t("Конфиденциальность", "Privacy")) { m.show(Page.PRIVACY) }
@@ -255,6 +255,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             }
                         }
                         Page.PRIVACY -> {
+                            Toggle(t("Запретить снимки экрана", "Block screenshots"),"blockShots",false,t("Поля с ключами всегда защищены","Key dialogs are always protected"))
                             Info(
                                 t(
                                     "Ключи профилей зашифрованы с помощью Android Keystore. Имя, адрес узла, доверенные сети и настройки хранятся на устройстве. Загруженные .conf и исходные QR-файлы удаляй из загрузок самостоятельно.",
@@ -341,6 +342,8 @@ fun Nodes(enabled: Boolean) {
             else -> filtered
         }
     if (BuildConfig.PERSONAL) {
+        Subscriptions(enabled)
+        Section(t("Бесплатный тест","Free test"))
         val servers by publicServers.collectAsStateWithLifecycle()
         val live by state.collectAsStateWithLifecycle()
         val color=if(fg==Ink) Color(0xFF7346B7) else Color(0xFFBFA8FF)

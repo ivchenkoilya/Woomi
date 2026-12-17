@@ -40,6 +40,7 @@ enum class Page {
 class Model(app: Application) : AndroidViewModel(app) {
     val v = app.vault
     var page by mutableStateOf(Page.HOME)
+    var importBook by mutableStateOf(false)
     var confirm by mutableStateOf("")
     var expected by mutableStateOf("")
     var replace by mutableStateOf("")

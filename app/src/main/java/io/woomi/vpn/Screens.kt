@@ -252,10 +252,7 @@ fun Screens(a: MainActivity, m: Model) {
             isAppearanceLightNavigationBars = !dark
         }
         if (
-            m.page in listOf(Page.ADD, Page.DATA, Page.APPS, Page.NETWORK, Page.PROFILE) ||
-                v.yes("lock") ||
-                s.phase.busy() ||
-                v.list().isNotEmpty()
+            m.page==Page.ADD || v.yes("lock") || v.yes("blockShots")
         )
             a.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else a.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -301,7 +298,10 @@ fun Confirm(s: Live) {
     val what = m.confirm
     val text =
         when (what) {
-            "consent" -> if (v.selected()?.shared == true)
+            "consent" -> if (v.selected()?.imported==true)
+                t("Выбранные приложения будут использовать сервер твоего провайдера. Проверка соединения и DNS используют Google и Cloudflare. Внешний IP через ipify запрашивается по желанию. Публичные узлы не используются.",
+                  "Selected apps use your subscription provider. Checks and DNS use Google and Cloudflare. Optional IP checks use ipify. Public relays are excluded.")
+                else if (v.selected()?.shared == true)
                 t("WOOMI получит адреса из открытых списков GitHub и Shadowmere. Через выбранный узел пойдёт трафик приложений. Владелец узла может записывать твой IP и видеть незашифрованные данные. Используй только для тестов. DNS и проверка связи через Cloudflare и Google. Внешний IP через ipify по желанию.",
                   "WOOMI gets public relays from GitHub and Shadowmere. Operators may log your IP and see unencrypted app traffic. Use for testing only. DNS and connectivity checks use Cloudflare and Google. IP checks via ipify are optional.")
                 else t(
@@ -399,6 +399,8 @@ fun Home(s: Live, rev: Int) {
         Phase.PAUSED -> elapsed(((s.resumeAt-tick)/1000).coerceIn(0,3600))
         Phase.FAILED -> when(s.reason){
             "permission","revoked"->t("Проверь разрешение VPN в Android","Check Android VPN permission")
+            "resolve"->t("Не найден адрес узла. Обнови подписку или смени сеть","Host unavailable. Refresh subscription or switch networks")
+            "provider"->t("Узел подписки не прошёл проверку. Выбери другой в списке","Subscription server failed verification. Choose another")
             "pool"->t("Серверы не ответили. Повтори поиск или смени сеть","No relay answered. Retry or switch networks")
             "directory"->t("Списки серверов недоступны. Проверь интернет","No directory available. Check your internet")
             "path"->t("Интернет через VPN недоступен. Повтори подбор","No internet through VPN. Try another relay")
@@ -442,9 +444,10 @@ fun Home(s: Live, rev: Int) {
                         Icon(if(p?.shared==true)Icons.Rounded.Bolt else Icons.Rounded.Public,null,tint=star,modifier=Modifier.size(26.dp))
                     }
                     Column(Modifier.weight(1f)){
-                        Text(if(s.relay.isNotBlank())v.poolName(s.reason.toIntOrNull()?:0) else p?.title(v)?:t("Выбрать сервер","Select server"),
+                        Text(if(s.relay.isNotBlank() && p?.imported!=true)v.poolName(s.reason.toIntOrNull()?:0) else p?.title(v)?:t("Выбрать сервер","Select server"),
                             fontFamily=Heavy,color=fg,fontWeight=FontWeight.Black,fontSize=18.sp,lineHeight=22.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text(when{
+                            p?.imported==true->v.str("subProtocol")+"  ·  "+t("Моя подписка","My subscription")
                             s.relay.isNotBlank()->s.relay+"  ·  "+s.protocol
                             p?.shared==true->t("Бесплатно  ·  Без регистрации","Free  ·  No account")
                             else->"WireGuard"

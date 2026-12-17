@@ -18,7 +18,8 @@ object Relay {
 class Node(val ip:String, val port:Int, val method:String, private val password:String) {
     fun args() = "$ip:$port|$method|$password"
     var ms = 0
-    val protocol get() = if(method=="vless") "VLESS" else "Shadowsocks"
+    var kind=if(method=="vless") "VLESS" else "Shadowsocks"
+    val protocol get() = kind
 }
 
 private fun un64(s:String):String {
@@ -68,7 +69,7 @@ fun readNode(line:String):Node? = runCatching {
     numericNode(body.substringAfterLast('@'),method,password)
 }.getOrNull()
 
-private fun numericNode(addr:String,method:String,password:String):Node {
+internal fun numericNode(addr:String,method:String,password:String):Node {
     val host=addr.substringBefore(':')
     val nums=host.split('.').map { piece -> piece.toInt().also { n-> require(n in 0..255 && n.toString()==piece) } }
     require(nums.size==4)
@@ -85,7 +86,11 @@ private fun numericNode(addr:String,method:String,password:String):Node {
 fun decodeFeed(body:String):List<Node> {
     val data=if("ss://" in body || "vless://" in body) body else runCatching { un64(body.filterNot(Char::isWhitespace)) }.getOrNull() ?: return emptyList()
     return Regex("(?:ss|vless)://[^\\s\\\"'<>]{12,2500}").findAll(data)
-        .mapNotNull{readNode(it.value)}.distinctBy{it.ip}.take(800).toList()
+        .mapNotNull{ match ->
+            readNode(match.value) ?: if(match.value.startsWith("vless://") &&
+                match.value.substringAfter('@').substringBefore(':').all{it.isDigit()||it=='.'})
+                    runCatching {parseKey(match.value)?.resolve()}.getOrNull() else null
+        }.distinctBy{it.ip}.take(800).toList()
 }
 
 val publicServers = MutableStateFlow<List<Node>>(emptyList())
@@ -133,10 +138,10 @@ suspend fun findNodes(progress:(Int,Int)->Unit):List<Node> = coroutineScope {
     }
     if(BuildConfig.DEBUG) android.util.Log.i("OrbitTest","Candidate counts "+feeds.map{it.size})
     if(feeds.all{it.isEmpty()}) throw NoDirectory()
-    val ss=feeds[0].filter{it.method!="vless"}
-    val vless=feeds[1].filter{it.method=="vless"}
-    val extra=feeds[2].filter{it.method=="vless"}
-    val rest=(feeds[1]+feeds[2]+feeds[3]+feeds[4]).filter{it.method!="vless"}
+    val ss=feeds[0].filter{it.method !in listOf("vless","provider")}
+    val vless=feeds[1].filter{it.method=="provider"}
+    val extra=(feeds[2]+feeds[1]).filter{it.method=="provider" || it.method=="vless"}
+    val rest=(feeds[1]+feeds[2]+feeds[3]+feeds[4]).filter{it.method !in listOf("vless","provider")}
     // Mix independent sources. Randomize a small window to avoid a single dead prefix on retry.
     val pools=listOf(ss, vless, extra, rest).map { (it.take(9).shuffled()+it.drop(9)).iterator() }
     val ordered=buildList<Node> {
@@ -145,7 +150,7 @@ suspend fun findNodes(progress:(Int,Int)->Unit):List<Node> = coroutineScope {
                 if(pools[index].hasNext())add(pools[index].next())
             }
         }
-    }.distinctBy{it.ip}.take(24)
+    }.distinctBy{it.ip}.take(40)
     val winners=mutableListOf<Node>()
     var tested=0
     for(batch in ordered.chunked(8)){
@@ -160,7 +165,5 @@ suspend fun findNodes(progress:(Int,Int)->Unit):List<Node> = coroutineScope {
         if(winners.size>=2)break
     }
     val sorted=winners.sortedBy{it.ms}
-    val chosen=sorted.take(MAX_RELAYS).toMutableList()
-    if(chosen.none{it.method=="vless"})sorted.firstOrNull{it.method=="vless"}?.let{chosen[chosen.lastIndex]=it}
-    chosen
+    sorted.take(MAX_RELAYS)
 }

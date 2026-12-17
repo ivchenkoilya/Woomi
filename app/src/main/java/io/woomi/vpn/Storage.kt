@@ -100,12 +100,48 @@ class Vault(private val context: Context) {
 
     fun selected():Profile? {
         val id=str("selected","pool-auto")
+        if(BuildConfig.PERSONAL && id.startsWith("sub-") && id.substringBeforeLast('-') in set("subs"))
+            return Profile(id,str("subTitle","VPN"),"",0,false)
         return if(BuildConfig.PERSONAL && (id=="pool-auto" || id=="pool-${slot()}" && slot()>0))
             Profile(id,poolName(slot()),"",0,false)
         else list().find{it.id==id}
     }
 
-    fun consent() = if(selected()?.shared==true) "poolConsent" else "disclosure"
+    fun consent() = when {
+        selected()?.imported==true -> "providerConsent"
+        selected()?.shared==true -> "poolConsent"
+        else -> "disclosure"
+    }
+    fun subscription(id:String):Subscription {
+        require(id in set("subs"))
+        return Subscription(id,JSONObject(open(id)))
+    }
+    @Synchronized fun saveBook(book:Subscription){
+        val id=book.id
+        val ids=set("subs")
+        require(ids.size<24 || id in ids)
+        val edit=disk.edit().putStringSet("subs",ids+id).putString(id,seal(id,book.json.toString()))
+        val selected=str("selected")
+        if(selected.startsWith("$id-") || id !in ids && !state.value.phase.busy()){
+            val key=book.keys.firstOrNull{book.keyId(it)==selected} ?: book.keys.first()
+            edit.putString("selected",book.keyId(key)).putString("subTitle",key.title)
+                .putString("subProtocol",key.protocol).putBoolean("best",false)
+        }
+        edit.apply()
+        version.update{it+1}
+    }
+    fun choose(book:Subscription,key:RouteKey){
+        disk.edit().putString("selected",book.keyId(key)).putString("subTitle",key.title)
+            .putString("subProtocol",key.protocol).putBoolean("best",false).apply()
+        version.update{it+1}
+    }
+    @Synchronized fun deleteBook(id:String){
+        require(id in set("subs"))
+        val edit=disk.edit().remove(id).putStringSet("subs",set("subs")-id)
+        if(str("selected").startsWith("$id-"))edit.putString("selected","pool-auto").remove("subTitle").remove("subProtocol")
+        edit.apply()
+        version.update{it+1}
+    }
 
     fun config(id: String) = parseWG(open("wg$id"))
 

@@ -177,7 +177,7 @@ class Control : VpnService() {
                         val v = vault
                         if (!v.yes(v.consent())) return@launch finish("permission")
                         val saved = v.selected() ?: return@launch finish("profile")
-                        if (saved.shared && BuildConfig.PERSONAL) {
+                        if ((saved.shared || saved.imported) && BuildConfig.PERSONAL) {
                             if (VpnService.prepare(applicationContext)!=null) return@launch finish("permission")
                             while (!eligible()) {
                                 publish(Live(Phase.WAITING,id=saved.id))
@@ -186,7 +186,8 @@ class Control : VpnService() {
                             try { sharedSession(saved) }
                             catch(e:CancellationException){ throw e }
                             catch(e:NoDirectory){finish("directory")}
-                            catch(e:Exception){ if(BuildConfig.DEBUG) android.util.Log.e("OrbitTest",e.javaClass.simpleName); finish("pool") }
+                            catch(e:UnknownHostException){finish("resolve")}
+                            catch(e:Exception){ if(BuildConfig.DEBUG) android.util.Log.e("OrbitTest",e.javaClass.simpleName); finish(if(saved.imported)"provider" else "pool") }
                             return@launch
                         }
                         val p =
@@ -402,13 +403,16 @@ class Control : VpnService() {
         val old=publicServers.value
         val want = vault.slot()
         val known = old.getOrNull(want-1)
-        val nodes = if(known!=null && withContext(Dispatchers.IO){Relay.start(-1,known.args())>0}) old
+        val nodes = if(profile.imported)withContext(Dispatchers.IO){
+                        val group=vault.subscription(profile.id.substringBeforeLast('-'))
+                        listOf(group.keys.first{group.keyId(it)==profile.id}.resolve())
+                    }else if(known!=null && withContext(Dispatchers.IO){Relay.start(-1,known.args())>0}) old
                     else findNodes { done,count->
                         publish(Live(Phase.STARTING,id=profile.id,reason="$done/$count"))
                     }
-        publicServers.value=nodes
+        if(!profile.imported)publicServers.value=nodes
         if(nodes.isEmpty())return finish("pool")
-        val first=nodes.getOrNull(want-1)?:nodes.first()
+        val first=if(profile.imported)nodes.first() else nodes.getOrNull(want-1)?:nodes.first()
         val attempts=(listOf(first)+nodes).distinctBy{it.ip}
         var totalRx=0L
         var totalTx=0L
@@ -473,7 +477,7 @@ class Control : VpnService() {
             Relay.stop()
             if(!vault.yes("retry",true))break
         }
-        finish("path")
+        finish(if(profile.imported)"provider" else "path")
     }
 
     private fun shutdownTunnel() {

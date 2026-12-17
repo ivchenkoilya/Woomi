@@ -32,6 +32,24 @@ class LocalTest {
         """
                 .trimIndent()
         val v = ctx.vault
+        val fakeUrl="https://billing.example.org/r/test-only"
+        val tlsKey="vless://00112233-4455-4677-8899-aabbccddeeff@9.9.9.9:443?security=tls&type=ws&host=edge.example.org&path=%2Fa#Paris"
+        val realityKey=tlsKey.replace("type=ws","type=tcp&flow=xtls-rprx-vision").replace("security=tls","security=reality&pbk="+"a".repeat(43)).replace("Paris","Oslo")
+        val input=java.util.Base64.getEncoder().encodeToString((tlsKey+"\n"+realityKey).toByteArray())
+        val result=parseSubscription(fakeUrl,input,"upload=50; download=200; total=1000; expire=1900000000")
+        assertEquals(2,result.keys.size)
+        assertEquals(750L,result.total-result.used)
+        assertEquals("VLESS · REALITY",result.keys[1].protocol)
+        assertNull(parseKey(tlsKey.replace("9.9.9.9","127.0.0.1")))
+        assertNull(parseKey(tlsKey.replace("security=tls","security=tls&allowInsecure=1")))
+        v.saveBook(result)
+        v.choose(result,result.keys[1])
+        v.saveBook(parseSubscription(fakeUrl,realityKey+"\n"+tlsKey))
+        assertEquals("Oslo",v.selected()?.name)
+        assertEquals(fakeUrl,v.subscription(result.id).source)
+        check(!v.str(result.id).contains("example.org"))
+        v.deleteBook(result.id)
+        assertTrue(v.set("subs").isEmpty())
         val id = v.save(config, "CI", null, null)
         check(v.config(id).`interface`.keyPair.publicKey == pair.publicKey)
         val file = File(ctx.filesDir, "client.pub")
