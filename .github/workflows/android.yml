@@ -7,7 +7,6 @@ permissions:
   contents: read
 jobs:
   checks:
-    if: "!startsWith(github.event.head_commit.message, 'Attach Orbit captures')"
     runs-on: ubuntu-latest
     timeout-minutes: 22
     steps:
@@ -83,26 +82,3 @@ jobs:
           sha256sum --check SHA256SUMS
           zip -j WOOMI-screens.zip screens/*.png
           gh release create "v0.2.0-test.${GITHUB_RUN_NUMBER}" --target "$GITHUB_SHA" --prerelease --title "WOOMI VPN · Orbit · 0.2.0" --notes "Android 11+ • Персональная тестовая сборка. Публичные узлы Shadowsocks для тестов и собственные профили WireGuard. Подпись предназначена только для тестов." WOOMI-VPN-0.2.0.apk SHA256SUMS WOOMI-screens.zip
-  screenshots:
-    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Attach Orbit captures')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 50095879289
-          name: WOOMI-screens
-          path: screens
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: v0.2.0-test.10
-        run: |
-          set -euo pipefail
-          test "$(ls screens/*.png | wc -l)" = 5
-          zip -j WOOMI-screens.zip screens/*.png
-          gh release upload "$TAG" WOOMI-screens.zip docs/WOOMI-3D.mp4
-          gh release view "$TAG" --json assets --jq '.assets[].url'
