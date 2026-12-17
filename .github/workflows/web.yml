@@ -1,0 +1,40 @@
+name: Website
+on:
+  workflow_dispatch:
+  push:
+    paths: ['web/**']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test test.mjs
+      - name: Exercise order lifecycle on disposable PostgreSQL
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role;'
+          sudo -u postgres psql -v ON_ERROR_STOP=1 < inventory.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 < test.sql
+      - name: Test WebGL, Android viewport, help and demo checkout
+        run: |
+          python -m venv "$RUNNER_TEMP/qa"
+          source "$RUNNER_TEMP/qa/bin/activate"
+          pip install playwright==1.56.0
+          python smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: website-previews
+          path: web/screens/*.jpg
+          retention-days: 7
