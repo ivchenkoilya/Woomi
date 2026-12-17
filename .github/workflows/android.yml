@@ -13,7 +13,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :app:testPersonalDebugUnitTest :app:assemblePersonalPreview :app:assembleCommercialDebug
+      - run: ./gradlew :app:testPersonalDebugUnitTest :app:assemblePersonalPreview :app:assembleCommercialDebug :app:assemblePersonalDebug :app:assemblePersonalDebugAndroidTest
       - run: |
           cp app/build/outputs/apk/personal/preview/*.apk WOOMI-VPN-0.1.0.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose WOOMI-VPN-0.1.0.apk
@@ -25,3 +25,46 @@ jobs:
           path: |
             WOOMI-VPN-0.1.0.apk
             SHA256SUMS
+      - name: Prepare disposable emulator host
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends wireguard-tools
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-snapshot -no-boot-anim -camera-back none
+          script: bash ci/check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: WOOMI-screens
+          path: captures/
+  publish:
+    needs: checks
+    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Publish personal preview')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: WOOMI-Android
+      - uses: actions/download-artifact@v4
+        with:
+          name: WOOMI-screens
+          path: screens
+      - name: Publish tested preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum --check SHA256SUMS
+          zip -j WOOMI-screens.zip screens/*.png
+          gh release create "v0.1.0-test.${GITHUB_RUN_NUMBER}" --target "$GITHUB_SHA" --prerelease --title "WOOMI VPN · The First Hide · 0.1.0" --notes "Android 11+ • Персональная тестовая сборка. Импортируйте собственный профиль WireGuard. Без встроенных ключей. Подпись предназначена только для тестов." WOOMI-VPN-0.1.0.apk SHA256SUMS WOOMI-screens.zip

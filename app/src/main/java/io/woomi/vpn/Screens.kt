@@ -3,7 +3,8 @@ package io.woomi.vpn
 import android.content.*
 import android.net.Uri
 import android.os.SystemClock
-import android.view.*
+import android.view.HapticFeedbackConstants
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
