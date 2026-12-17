@@ -24,15 +24,20 @@ with sync_playwright() as p:
         page.on('pageerror',lambda err: errors.append(str(err)))
         page.on('console',lambda msg: print(msg.text[:240]) if msg.type in ('warning','error') else None)
         page.goto('http://127.0.0.1:%s/'%server.server_port)
-        page.wait_for_timeout(1500)
+        page.wait_for_timeout(600)
         def snap(name):
             page.screenshot(path=f'screens/{width}-{name}.jpg',quality=89)
-        snap('main')
+        snap('loading')
         assert page.evaluate('document.documentElement.scrollWidth')<=width
         page.locator('canvas.ready').wait_for(timeout=15000)
+        snap('main')
         page.locator('.pet').click()
         page.wait_for_timeout(1020)
         snap('wave')
+        page.wait_for_timeout(2000)
+        page.locator('.pet').click()
+        page.wait_for_timeout(950)
+        snap('hood')
         page.locator('#pause').click()
         assert page.locator('#pause').get_attribute('aria-pressed')=='true'
         page.locator('[data-method="stars"]').click()
@@ -50,6 +55,10 @@ with sync_playwright() as p:
         page.wait_for_timeout(400)
         snap('how')
         assert not errors,errors
+        page.emulate_media(reduced_motion="reduce")
+        page.goto('http://127.0.0.1:%s/'%server.server_port)
+        page.locator('canvas.ready').wait_for(timeout=15000)
+        assert page.locator('#pause').get_attribute('aria-pressed')=='true'
         page.close()
     browser.close()
 server.shutdown()

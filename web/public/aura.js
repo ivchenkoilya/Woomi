@@ -4,6 +4,7 @@ for(let i=0;i<148;i++){
   const dot=document.createElement('i');
   const size=i%7===0?2.4:1.3;
   dot.style.cssText='left:'+Math.random()*100+'%;top:'+Math.random()*100+'%;width:'+size+'px;height:'+size+'px;animation-delay:-'+Math.random()*6+'s';
+  if(i%5!==0){dot.style.animation='none';dot.style.opacity=.11+Math.random()*.45}
   sky.append(dot)
 }
 
@@ -90,7 +91,7 @@ async function check(){
         $('#pay').after(reset)
       }
     }else if(result.state==='cancelled'){
-      sessionStorage.removeItem('woomi-order');receipt=null;render();
+      $('#newOrder')?.remove();sessionStorage.removeItem('woomi-order');receipt=null;render();
       show('Заказ закрыт','Платёж не подтверждён. Если деньги списались, обратись в поддержку.','Закрыть')
     }else if(result.state==='review'){
       show('Проверка заказа','Обратись в поддержку. Не плати второй раз. Номер заказа '+receipt.id,'Закрыть')

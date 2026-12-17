@@ -51,7 +51,7 @@ async function sync(order){
   if(p.status==='succeeded' && p.paid===true)
     return rpc('paid',{id:order.id,method:'rub',charge:p.id,amount:order.amount})
   if(p.status==='canceled')return rpc('cancel',{id:order.id})
-  return order.state==='expired'?{...order,state:'expired'}:order
+  return order
 }
 async function createWeb(plan,actor){
   const p=planAt(plan)
@@ -141,7 +141,7 @@ export default async function handler(req,res){
       await botEvent(b)
       return done(200)
     }
-    if(a==='yoo' && cfg.rub){
+    if(a==='yoo' && env.YOOKASSA_SHOP_ID && env.YOOKASSA_SECRET && env.SUPABASE_SERVICE_ROLE_KEY){
       if(!valid(b.object?.id)||!['payment.succeeded','payment.canceled'].includes(b.event))return done(400)
       const o=await rpc('invoice',{invoice:b.object.id})
       if(o)await sync(o)
@@ -155,7 +155,7 @@ export default async function handler(req,res){
     if(a==='status'&&env.SUPABASE_SERVICE_ROLE_KEY&&valid(b.id)&&/^[a-f0-9]{64}$/.test(b.token)){
       let o=await rpc('lookup',{id:b.id,digest:hash(b.token)})
       if(!o)return done(404)
-      if(cfg.rub)o=await sync(o)
+      if(env.YOOKASSA_SHOP_ID && env.YOOKASSA_SECRET)o=await sync(o)
       return done(200,{state:o.state,url:access(o)})
     }
     return done(404)

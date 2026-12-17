@@ -171,7 +171,7 @@ async function start(){
    const dt=prev?min(.06,(now-prev)/1000):.016
    prev=now
    if(!paused||t<deadline)t+=dt
-   const ease=k=>1-exp(-k*dt)
+   const ease=k=>paused&&t>=deadline?0:1-exp(-k*dt)
    if(t>nextLook&&t>focus&&!point){x=(random()-.5)*1.24;y=(random()-.43)*.84;nextLook=t+2.7+random()*5}
    if(t>blinkAt+.23)blinkAt=t+2.7+random()*5.6
    const blink=sin(PI*max(0,min(1,(t-blinkAt)/.205)))**2
@@ -204,7 +204,7 @@ async function start(){
  pet.onpointerup=pet.onpointercancel=()=>{skip=!!point?.moved;point=null}
  pet.onclick=e=>{
    if(skip&&e.detail){skip=false;return}
-   if(t-last<2.2)return
+   if(t-last<2.2&&t<deadline)return
    trick=last<0?0:1-trick;last=t;deadline=t+2.4;x=0;y=0;nextLook=deadline;schedule()
  }
  document.addEventListener('visibilitychange',()=>{prev=0;schedule()})

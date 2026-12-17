@@ -96,3 +96,8 @@ details[open] summary{color:#ffb98e}.faq p{max-width:780px}.faq details:last-chi
 }
 @media(max-width:370px){nav>a[href="#how"]{display:none!important}.tabs button{font-size:13px;padding:9px}.whisper a{display:block;margin:auto}}
 #newOrder{margin:12px auto;color:#ffba8f;font-size:14px}
+
+.scene:not(:has(.ready)) :is(.ring,.ground,.planet,.moon){visibility:hidden}
+.visual:not(:has(.ready)) .caption{visibility:hidden}
+@media(min-width:385px) and (max-width:730px){nav>a[href="#plans"]{display:block!important;font-size:12px}.logo{font-size:23px}.logo span{width:15px;height:15px}.capsule{padding:9px;font-size:12px}nav{gap:10px}}
+@media(max-width:730px){.hero{padding-top:22px}.visual h1{margin-bottom:6px}.caption{margin-bottom:3px}}
