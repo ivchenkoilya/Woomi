@@ -95,3 +95,4 @@ details[open] summary{color:#ffb98e}.faq p{max-width:780px}.faq details:last-chi
  .faq summary{font-size:17px}.faq details{padding:17px 0}
 }
 @media(max-width:370px){nav>a[href="#how"]{display:none!important}.tabs button{font-size:13px;padding:9px}.whisper a{display:block;margin:auto}}
+#newOrder{margin:12px auto;color:#ffba8f;font-size:14px}

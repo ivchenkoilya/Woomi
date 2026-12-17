@@ -16,7 +16,7 @@ create table if not exists woomi.orders(
   amount integer not null check(amount>0), days integer not null,
   created timestamptz not null default now(), deadline timestamptz not null,
   state text not null default 'pending' check(state in ('pending','expired','paid','cancelled','review','refunded')),
-  invoice text unique, authorization text unique, charge text unique,
+  invoice text unique, precheckout_id text unique, charge text unique,
   check((method='stars' and owner is not null and digest is null) or
         (method='rub' and digest is not null and owner is null)),
   check(state<>'paid' or (item is not null and charge is not null))
@@ -70,14 +70,14 @@ begin
     when 'authorize' then
       if o.method<>'stars' or o.owner is distinct from params->>'owner' or o.state<>'pending'
         or o.deadline<=ts or o.amount is distinct from (params->>'amount')::int
-        or (o.authorization is not null and o.authorization<>params->>'query')
+        or (o.precheckout_id is not null and o.precheckout_id<>params->>'query')
         or not exists(select from woomi.stock where id=o.item and enabled) then return null; end if;
-      update woomi.orders set authorization=params->>'query',deadline=ts+interval '15 minutes' where id=oid;
+      update woomi.orders set precheckout_id=params->>'query',deadline=ts+interval '15 minutes' where id=oid;
       return 'true'::jsonb;
     when 'paid' then
       if o.method is distinct from params->>'method' or o.owner is distinct from params->>'owner'
         or o.amount is distinct from (params->>'amount')::int or nullif(params->>'charge','') is null
-        or (o.method='stars' and o.authorization is null)
+        or (o.method='stars' and o.precheckout_id is null)
         or (o.method='rub' and o.invoice is distinct from params->>'charge') then return null; end if;
       if o.state in ('pending','expired') then
         if not exists(select from woomi.stock where id=o.item and enabled) then

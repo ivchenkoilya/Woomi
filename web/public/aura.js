@@ -78,10 +78,18 @@ async function check(){
   try{
     const result=await api('status',receipt);
     if(result.state==='paid' && result.url){
+      $('#newOrder')?.remove();
       show('Доступ готов','Сохрани ссылку и вставь её в WOOMI через «Добавить подписку». Не передавай её другим.','Скопировать ссылку',async()=>{
         try{await navigator.clipboard.writeText(result.url);ok.textContent='Скопировано'}catch{$('#message').textContent=result.url}
       });
-    }else if(result.state==='expired'||result.state==='cancelled'){
+    }else if(result.state==='expired'){
+      show('Время заказа вышло','Если ты уже оплатил, не закрывай вкладку. Проверь статус через «Мой заказ» или свяжись с поддержкой. Номер заказа '+receipt.id,'Закрыть')
+      if(!$('#newOrder')){
+        const reset=document.createElement('button');reset.id='newOrder';reset.textContent='Не оплачивал · создать другой заказ'
+        reset.onclick=()=>{sessionStorage.removeItem('woomi-order');receipt=null;reset.remove();render()}
+        $('#pay').after(reset)
+      }
+    }else if(result.state==='cancelled'){
       sessionStorage.removeItem('woomi-order');receipt=null;render();
       show('Заказ закрыт','Платёж не подтверждён. Если деньги списались, обратись в поддержку.','Закрыть')
     }else if(result.state==='review'){
