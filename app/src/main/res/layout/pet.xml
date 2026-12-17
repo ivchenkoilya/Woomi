@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/panel" android:gravity="center" android:orientation="vertical" android:padding="8dp" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/panel">
+    <ImageView android:id="@+id/figure" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitCenter" android:src="@drawable/woomi" android:contentDescription="Woomi"/>
+    <LinearLayout android:orientation="horizontal" android:gravity="center" android:layout_width="wrap_content" android:layout_height="wrap_content">
+        <TextView android:id="@+id/label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="2" android:textSize="13sp" android:textColor="#161312" android:textStyle="bold" android:text="WOOMI VPN"/>
+        <Chronometer android:id="@+id/timer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="6dp" android:textColor="#161312" android:visibility="gone"/>
+    </LinearLayout>
+</LinearLayout>

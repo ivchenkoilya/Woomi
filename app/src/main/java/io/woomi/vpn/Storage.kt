@@ -1,0 +1,108 @@
+package io.woomi.vpn
+
+import android.content.*
+import android.security.keystore.*
+import android.util.Base64
+import com.wireguard.config.*
+import java.security.KeyStore
+import java.util.*
+import javax.crypto.*
+import javax.crypto.spec.GCMParameterSpec
+import org.json.*
+import kotlinx.coroutines.flow.*
+import java.net.*
+
+class Vault(private val context:Context) {
+    private val disk=context.getSharedPreferences("private",Context.MODE_PRIVATE)
+    val version=MutableStateFlow(0)
+    private val alias="woomi.v1"
+    private val key:SecretKey by lazy {
+        val ks=KeyStore.getInstance("AndroidKeyStore").apply {load(null)}
+        (ks.getKey(alias,null) as? SecretKey) ?: KeyGenerator.getInstance("AES","AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        }.generateKey()
+    }
+    private fun seal(id:String,s:String):String {
+        val c=Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE,key)
+        c.updateAAD(id.toByteArray())
+        return Base64.encodeToString(c.iv+c.doFinal(s.toByteArray()),Base64.NO_WRAP)
+    }
+    private fun open(id:String):String {
+        val b=Base64.decode(str(id),Base64.NO_WRAP)
+        val c=Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE,key,GCMParameterSpec(128,b,0,12))
+        c.updateAAD(id.toByteArray())
+        return String(c.doFinal(b,12,b.size-12),Charsets.UTF_8)
+    }
+    fun str(k:String,d:String="")=disk.getString(k,d)?:d
+    fun yes(k:String,d:Boolean=false)=disk.getBoolean(k,d)
+    fun num(k:String,d:Int=0)=disk.getInt(k,d)
+    fun set(k:String)=disk.getStringSet(k,null)?.toSet().orEmpty()
+    fun put(k:String,v:Any){
+        val e=disk.edit()
+        when(v){
+            is String->e.putString(k,v)
+            is Int->e.putInt(k,v)
+            is Boolean->e.putBoolean(k,v)
+            is Set<*>->e.putStringSet(k,v.filterIsInstance<String>().toSet())
+            else->error("Unsupported type")
+        }
+        e.apply(); version.update {it+1}
+    }
+    val ru get()=when(str("lang")){"ru"->true;"en"->false;else->context.resources.configuration.locales[0].language!="en"}
+    fun t(a:String,b:String)=if(ru)a else b
+    fun list():List<Profile> = set("ids").mapNotNull{ id ->
+        runCatching {val o=JSONObject(str("meta$id"))
+            Profile(id,o.getString("name"),o.getString("host"),o.getLong("added"),o.getBoolean("partial"))
+        }.getOrNull()
+    }.sortedByDescending{it.added}
+    fun selected()=list().find{it.id==str("selected")}
+    fun config(id:String)=parseWG(open("wg$id"))
+    @Synchronized fun save(text:String,name:String,replace:String?,expected:String?):String{
+        val conf=parseWG(text)
+        val host=conf.peers.first().endpoint.get().host.lowercase()
+        require(expected.isNullOrBlank() || expected==host)
+        val id=replace?.takeIf{it in set("ids")}?:UUID.randomUUID().toString()
+        val meta=JSONObject().put("name",name.trim().take(40).ifBlank{host}).put("host",host)
+            .put("added",System.currentTimeMillis()).put("partial",!full(conf))
+        check(disk.edit().putString("wg$id",seal("wg$id",conf.toWgQuickString()))
+            .putString("meta$id",meta.toString()).putStringSet("ids",set("ids")+id)
+            .putString("selected",id).remove("rtt$id").commit())
+        version.update{it+1}
+        return id
+    }
+    @Synchronized fun delete(id:String){
+        val e=disk.edit().remove("wg$id").remove("meta$id").remove("rtt$id")
+            .putStringSet("ids",set("ids")-id).putStringSet("fav",set("fav")-id)
+        if(id==str("selected"))e.remove("selected")
+        e.apply();version.update{it+1}
+    }
+    fun visits():List<Visit> = JSONArray(str("visits","[]")).let { a ->
+        List(a.length()){val r=a.getJSONArray(it);Visit(r.getLong(0),r.getLong(1),r.getLong(2),r.getLong(3))}
+    }
+    @Synchronized fun record(v:Visit){
+        if(!yes("history",true))return
+        val arr=JSONArray()
+        (listOf(v)+visits()).take(60).forEach {arr.put(JSONArray(listOf(it.date,it.seconds,it.down,it.up)))}
+        put("visits",arr.toString())
+    }
+    fun wipe(){
+        check(disk.edit().clear().commit())
+        KeyStore.getInstance("AndroidKeyStore").apply{load(null);deleteEntry(alias)}
+        version.update{it+1}
+    }
+}
+fun full(c:Config)=c.peers.any {p->p.allowedIps.any{it.address is Inet4Address && it.mask==0}}
+fun parseWG(input:String):Config {
+    require(input.length in 1..65536 && !input.contains('\u0000'))
+    val c=Config.parse(input.removePrefix("\uFEFF").byteInputStream())
+    require(c.peers.isNotEmpty() && c.peers.size<=16 && c.peers.all{
+        it.endpoint.isPresent && it.endpoint.get().port>0 && it.allowedIps.isNotEmpty()
+    })
+    val i=c.`interface`
+    require(i.addresses.isNotEmpty() && i.includedApplications.isEmpty() && i.excludedApplications.isEmpty())
+    require(c.peers.sumOf{it.allowedIps.size}<=512)
+    return c
+}
