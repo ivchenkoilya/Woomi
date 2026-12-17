@@ -97,7 +97,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3e1ac8bc8db81116d9ac435790152d9c32213132
+          fetch-depth: 0
           path: source
       - uses: actions/download-artifact@v4
         with:
@@ -107,28 +107,20 @@ jobs:
       - run: |
           echo "$DIGEST  WOOMI-VPN-0.2.0.apk" | sha256sum --check
           sha256sum --check SHA256SUMS
-      - name: Verify the tested tag and publish the matching preview
+      - name: Confirm all app sources match the tested artifact and publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git -C source rev-parse HEAD)" = "$REVISION"
+          git -C source diff --exit-code "$REVISION" "$GITHUB_SHA" -- app bridge studio ci/native.sh gradle gradlew gradle.properties build.gradle.kts settings.gradle.kts
           gh release view "$TAG" --json isDraft,tagName,targetCommitish,assets --jq '[.tagName,.targetCommitish,.isDraft,(.assets|map(.name))]'
-          test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" = "$REVISION"
-          if ! git -C source ls-remote --exit-code origin "refs/tags/$TAG"; then
-            git -C source push origin "$REVISION:refs/tags/$TAG"
-          fi
-          test "$(git -C source ls-remote origin "refs/tags/$TAG" | cut -f1)" = "$REVISION"
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
           for name in WOOMI-VPN-0.2.0.apk SHA256SUMS; do
             if ! gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fx "$name"; then
               gh release upload "$TAG" "$name"
-            elif test "$name" = WOOMI-screens.zip; then
-              gh release upload "$TAG" "$name" --clobber
             fi
           done
-          if test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true; then
-            gh release edit "$TAG" --draft=false --prerelease
-          fi
+          gh release edit "$TAG" --target "$GITHUB_SHA" --draft=false --prerelease --notes "Android 11+ • Тестовая сборка. Быстрый старт через кнопку «Подключить». Публичные узлы сторонних операторов предназначены только для проверки. Исходная сборка $REVISION. Проверки в Actions #10."
           gh release view "$TAG" --json assets,url --jq '.url, .assets[].url'
           mkdir -p audit
           gh release download "$TAG" --pattern '*.apk' -D audit
