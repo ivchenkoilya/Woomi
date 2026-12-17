@@ -212,13 +212,13 @@ fun Screens(a: MainActivity, m: Model) {
     val s by state.collectAsStateWithLifecycle()
     val theme = v.num("theme")
     val dark = theme == 2 || theme == 3 || (theme == 0 && isSystemInDarkTheme())
-    val bg = if (theme == 3) Color.Black else if (dark) Color(0xFF110F20) else Color(0xFFFFF1E9)
+    val bg = if (theme == 3) Color.Black else if (dark) Color(0xFF0B0816) else Color(0xFFFFF1E9)
     val color = if (dark) Paper else Ink
     val colors =
         if (dark)
             darkColorScheme(
                 background = bg,
-                surface = Color(0xFF221F36),
+                surface = Color(0xFF1F1934),
                 onBackground = color,
                 onSurface = color,
                 primary = Color(0xFFFF9966),
@@ -428,20 +428,24 @@ fun Home(s: Live, rev: Int) {
             Spacer(Modifier.height(if(compact)0.dp else 10.dp))
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                 if(waiting) CircularProgressIndicator(Modifier.size(18.dp),color=tint,strokeWidth=2.dp)
-                else Icon(if(on)Icons.Rounded.Lock else Icons.Rounded.LockOpen,null,tint=tint,modifier=Modifier.size(21.dp))
+                else Icon(if(on)Icons.Rounded.VerifiedUser else Icons.Rounded.LockOpen,null,tint=tint,modifier=Modifier.size(21.dp))
                 Text(s.phase.label(v.ru),fontFamily=Heavy,color=fg,fontWeight=FontWeight.Black,
                     fontSize=if(compact)23.sp else 29.sp,letterSpacing=(-.85).sp,lineHeight=34.sp)
             }
-            Text(sub,color=soft,fontSize=13.sp,lineHeight=17.sp,textAlign=TextAlign.Center,maxLines=2,
-                modifier=Modifier.clip(CircleShape).clickable(enabled=on,onClickLabel=t("Скорость или трафик","Speed or totals")){totals=!totals}.padding(16.dp,4.dp))
-            if(on) Throughput(star)
+            // Keep the 3D surface dimensions unchanged through STARTING, ONLINE, LOST and OFF.
+            Column(Modifier.fillMaxWidth().height(if(LocalDensity.current.fontScale>1.17f)62.dp else 48.dp),
+                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                Text(sub,color=soft,fontSize=13.sp,lineHeight=17.sp,textAlign=TextAlign.Center,maxLines=if(on)1 else 2,
+                    modifier=Modifier.clip(CircleShape).clickable(enabled=on,onClickLabel=t("Скорость или трафик","Speed or totals")){totals=!totals}.padding(12.dp,3.dp))
+                if(on)Throughput(star)
+            }
             Pet(s,Modifier.fillMaxWidth().weight(1f),{m.show(Page.DATA)}){a.toggle()}
             Column(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                Row(Modifier.fillMaxWidth().clip(shape).background(panel).border(1.dp,star.copy(.19f),shape)
+                Row(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(star.copy(.13f),panel,star.copy(.075f)))).border(1.dp,star.copy(.23f),shape)
                     .clickable{m.show(Page.NODES)}.padding(14.dp,if(compact)9.dp else 13.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     Box(Modifier.size(44.dp).background(star.copy(.17f),CircleShape),contentAlignment=Alignment.Center){
-                        Icon(if(p?.shared==true)Icons.Rounded.Bolt else Icons.Rounded.Public,null,tint=star,modifier=Modifier.size(26.dp))
+                        Icon(if(p?.shared==true)Icons.Rounded.Bolt else if(p?.imported==true)Icons.Rounded.Key else Icons.Rounded.Public,null,tint=star,modifier=Modifier.size(26.dp))
                     }
                     Column(Modifier.weight(1f)){
                         Text(if(s.relay.isNotBlank() && p?.imported!=true)v.poolName(s.reason.toIntOrNull()?:0) else p?.title(v)?:t("Выбрать сервер","Select server"),
@@ -449,11 +453,11 @@ fun Home(s: Live, rev: Int) {
                         Text(when{
                             p?.imported==true->v.str("subProtocol")+"  ·  "+t("Моя подписка","My subscription")
                             s.relay.isNotBlank()->s.relay+"  ·  "+s.protocol
-                            p?.shared==true->t("Бесплатно  ·  Без регистрации","Free  ·  No account")
+                            p?.shared==true->t("Бесплатно  ·  Мои подписки","Free  ·  My subscriptions")
                             else->"WireGuard"
                         },fontSize=12.sp,lineHeight=17.sp,color=soft,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
-                    if(on && s.time!=null)Text("${s.time} ms",fontSize=12.sp,color=tint)
+                    if(on && s.time!=null)Text("${s.time} ms",fontSize=12.sp,color=tint,modifier=Modifier.clip(CircleShape).background(tint.copy(.13f)).padding(8.dp,4.dp))
                     Icon(Icons.Rounded.ChevronRight,null,tint=soft)
                 }
                 Spacer(Modifier.height(if(compact)10.dp else 15.dp))
@@ -512,21 +516,23 @@ private fun PulseSwitch(label:String,on:Boolean,waiting:Boolean,compact:Boolean,
     val pressed by interaction.collectIsPressedAsState()
     val scale=animateFloatAsState(if(pressed).961f else 1f,tween(120),label="press")
     val travel=animateFloatAsState(if(on)1f else 0f,tween(460),label="slide")
-    val start by animateColorAsState(if(on)Color(0xFFB5A3FF) else Color(0xFFFFAA61),label="top")
-    val end by animateColorAsState(if(on)Color(0xFF8DAAFF) else Color(0xFFFF6737),label="base")
+    val start by animateColorAsState(if(on)Color(0xFFB5A3FF) else Color(0xFFFFB36D),label="top")
+    val end by animateColorAsState(if(on)Color(0xFF8DAAFF) else Color(0xFFFF582E),label="base")
     val height=if(compact)57.dp else 67.dp
     val thumb=height-16.dp
     Box(Modifier.fillMaxWidth().height(height)
         .graphicsLayer { scaleX=scale.value;scaleY=scale.value }
-        .shadow(9.dp,CircleShape,ambientColor=end,spotColor=end).clip(CircleShape)
-        .background(Brush.linearGradient(listOf(start,end)))
+        .shadow(14.dp,CircleShape,ambientColor=end,spotColor=end).clip(CircleShape)
+        .background(Brush.linearGradient(listOf(start,lerp(start,end,.59f),end)))
         .border(1.dp,Color.White.copy(.46f),CircleShape)
         .clickable(interactionSource=interaction,indication=null,enabled=enabled,role=Role.Button,onClick=click),
         contentAlignment=Alignment.Center){
         Canvas(Modifier.fillMaxSize().padding(5.dp)){
             val h=size.height
-            drawRoundRect(Ink.copy(.30f),cornerRadius=CornerRadius(h/2,h/2),
-                style=Stroke(1.dp.toPx(),cap=StrokeCap.Round,pathEffect=PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(),4.dp.toPx()))))
+            drawRoundRect(Color.White.copy(.46f),cornerRadius=CornerRadius(h/2,h/2),style=Stroke(.9.dp.toPx()))
+            val glowX=h*.5f+(size.width-h)*travel.value
+            drawCircle(Color.White.copy(.12f),h*1.12f,Offset(glowX,center.y))
+            drawCircle(Color.White.copy(.18f),h*.70f,Offset(glowX,center.y))
             for(i in 0..2)for(dir in listOf(1f,-1f)){
                 val x=(if(dir>0)size.width else 0f)-dir*(17+8*i).dp.toPx()
                 val r=4.dp.toPx()

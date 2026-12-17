@@ -62,6 +62,9 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
     private val sensors=ctx.getSystemService(SensorManager::class.java)
     @Volatile var color=Color.Black
     @Volatile var phase=Phase.OFF
+        set(value){
+            if(field!=value){field=value;lastInput=SystemClock.uptimeMillis()}
+        }
     @Volatile var detail=2
     @Volatile var tilt=true
     @Volatile var animate=true
@@ -96,6 +99,14 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
         renderMode=RENDERMODE_WHEN_DIRTY
         isClickable=true
         preserveEGLContextOnPause=true
+    }
+    // Cap fill rate on QHD displays, without stretching or resizing on a phase change.
+    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){
+        super.onSizeChanged(w,h,oldw,oldh)
+        if(w<=0 || h<=0)return
+        val scale=minOf(1f, 960f/w, 1200f/h)
+        if(scale<1f)holder.setFixedSize((w*scale).roundToInt(),(h*scale).roundToInt())
+        else holder.setSizeFromLayout()
     }
     fun listen(enabled:Boolean){
         sensors.unregisterListener(this)
@@ -151,9 +162,9 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
         a[5]=if(active && elapsed<.55f) sin(elapsed*5.71f).coerceAtLeast(0f) else 0f
         smooth(6,stretch,25f)
         smooth(14,side,29f)
-        smooth(15,if(active && now-stroked<510L)1f else 0f,13f)
-        smooth(7,if(phase==Phase.ONLINE)1f else 0f,if(active)6f else 1000f)
-        smooth(8,if(phase==Phase.CHECKING || phase==Phase.STARTING)1f else 0f)
+        smooth(15,if(active && now-stroked<590L)1f else 0f,13f)
+        smooth(7,if(phase==Phase.ONLINE)1f else 0f,if(active)4.7f else 1000f)
+        smooth(8,if(phase==Phase.CHECKING || phase==Phase.STARTING)1f else 0f,if(active)6f else 1000f)
         smooth(9,if(active && elapsed<1.12f)1f else 0f,10f)
         a[10]=color.red;a[11]=color.green;a[12]=color.blue;a[13]=detail.toFloat()
         val orig=a[1]
@@ -161,7 +172,7 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
         frame(scene,sw,sh,a)
         a[1]=orig
     }
-    fun moving() = down || SystemClock.uptimeMillis()-lastInput<1300L
+    fun moving() = down || SystemClock.uptimeMillis()-lastInput<1640L
     override fun performClick():Boolean{
         super.performClick()
         val now=SystemClock.uptimeMillis()

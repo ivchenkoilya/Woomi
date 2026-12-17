@@ -82,6 +82,7 @@ in vec3 normal;
 in vec3 world;
 in vec3 local;
 in float tone;
+uniform sampler2D fibres;
 uniform vec4 dye;
 uniform float mood;
 out vec4 outColor;
@@ -102,10 +103,23 @@ void main(){
  vec3 light=mix(vec3(1.,.79,.81),vec3(1.,1.,.99),lit)*(.58+.48*lit+.08*N.y);
  vec3 c=dye.rgb*light;
  if (dye.a==1. || dye.a==2.){
-    float fuzz=(hash(floor(local*182.))-.5)*.16+(hash(floor(local*311.))-.5)*.14;
-    c+=dye.rgb*fuzz+vec3(.14,.099,.085)*pow(shine,8.);
+    // Weave and velvet are anchored in model space. Mipmaps filter the twist at oblique angles.
+    vec2 weave=local.xy+local.z*vec2(.31,.43);
+    vec3 nap=texture(fibres,weave*(dye.a==2.?.88:1.55)).rgb;
+    float yarn=dye.a==2.?nap.g:nap.r;
+    c*=(.73+.54*yarn);
+    c+=dye.rgb*(nap.b-.5)*.11+vec3(.14,.099,.085)*pow(shine,8.);
+    if(dye.a==2.)c+=vec3(.16,.105,.092)*nap.g*nap.g;
     c+=vec3(.31,.18,.12)*edge*(.5+lit);
-    if(dye.a==2.) c*=.77;
+    if(dye.a==2.) c*=.69;
+ }
+ if(dye.a==7.){
+    float r=length(local.xy);
+    c=mix(vec3(.12,.078,.21),vec3(.29,.16,.35),smoothstep(.2,1.,r));
+    float star=abs(local.x)*abs(local.y);
+    float glint=(1.-smoothstep(.036,.054,star))*(1.-smoothstep(.54,.77,r));
+    c=mix(c,mix(vec3(1.,.72,.31),vec3(.84,.9,1.),mood),glint);
+    c+=vec3(.67,.4,.19)*exp(-r*4.);
  }
  if(dye.a==3.) c=dye.rgb*(.78+.22*lit)+vec3(.19,.135,.12)*pow(shine,24.)+edge*.12;
  if(dye.a==5.) c=dye.rgb*(.54+.52*lit)+vec3(1.,.86,.64)*(.83*pow(shine,20.)+.36*edge);
@@ -159,7 +173,7 @@ void main(){
  float dark=step(base.r,.4);
  float d=length(p-vec2(.0,.08));
  float mask=smoothstep(.0,.17,min(uv.y,1.-uv.y));
- vec3 halo=mix(vec3(1.,.68,.54),vec3(.37,.23,.49),dark);
+ vec3 halo=mix(vec3(1.,.68,.54),vec3(.28,.155,.49),dark);
  halo=mix(halo,mix(vec3(.58,.65,1.),vec3(.31,.23,.69),dark),mood);
  vec3 c=mix(base,halo,exp(-.51*d*d)*1.23);
  vec3 stroke=mix(vec3(1.,.99,.9),vec3(1.,.71,.56),dark);
@@ -181,6 +195,20 @@ void main(){
  c=mix(c,stroke,.066*exp(-ring*ring*.63));
  float shadow=exp(-dot(q,q)*1.7);
  c=mix(c,vec3(.068,.028,.079),(.65+.33*dark)*shadow*(1.-jump*.65));
+ if(fx>.5){
+   // Polar lights behind the character, without textures or a particle simulation on the UI thread.
+   float a=clockTime*.39;
+   float v=p.y-.34*sin(2.4*p.x+a)-.18*cos(p.x*3.1-a*1.6)+.06;
+   float curtain=.16+.045*cos(4.3*p.x+clockTime*.46);
+   vec3 tintA=mix(vec3(.49,.19,.59),vec3(.1,.57,.99),mood);
+   vec3 tintB=mix(vec3(.91,.27,.078),vec3(.34,.32,.96),mood);
+   float trail=exp(-abs(v)*4.3)*curtain+exp(-abs(v+.12)*22.)*.06;
+   c+=mix(tintA,tintB,.5+.5*sin(p.x*2.-a))*trail*(.51+dark);
+   vec2 track=p-vec2(0.,.16);
+   vec2 star=track-vec2(cos(a*1.7)*1.55,sin(a*1.7)*1.67);
+   c+=vec3(1.,.66,.35)*(.44*exp(-length(star)*14.)+exp(-length(star)*72.));
+   c+=mix(tintA,tintB,.5)*.32*exp(-abs(r-1.42-.035*sin(a*5.))*18.);
+ }
  if (fx>.5){
    vec3 tint=mix(vec3(.81,.324,.19),vec3(.98,.76,.58),dark);
    c+=flecks(p,3.8,clockTime*.085,tint,dark);
@@ -273,6 +301,29 @@ template<size_t N> V curve(const V (&keys)[N],float v){
  int k=min((int)N-2,(int)t);t-=k;
  V a=keys[max(k-1,0)],b=keys[k],c=keys[k+1],d=keys[min(k+2,(int)N-1)];
  return b+((c-a)+((a*2-b*5+c*4-d)+(b*3-a-c*3+d)*t)*t)*(.5f*t);
+}
+void yarnMap(){
+ constexpr int N=256;
+ vector<unsigned char> map(N*N*3);
+ unsigned seed=4444;
+ for(int y=0;y<N;y++)for(int x=0;x<N;x++){
+    seed=1664525u*seed+1013904223u;
+    float noise=(seed>>16)/65535.f-.5f;
+    float a=tau*x/N,b=tau*y/N;
+    float loop=abs(sin(a*7));
+    float strand=cos(b*18+loop*3.2f+.25f*sin(a*19+b*7));
+    float thread=sin(b*54+loop*9.6f);
+    int k=(y*N+x)*3;
+    map[k]=255*sat(.49f+.236f*strand+.128f*thread+.11f*loop+.37f*noise);
+    map[k+1]=255*sat(.5f+.31f*sin(87*a+3*cos(5*b+27*a)+sin(11*b+19*a))+.4f*noise);
+    map[k+2]=255*sat(.5f+noise);
+ }
+ GLuint texture;
+ glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,N,N,0,GL_RGB,GL_UNSIGNED_BYTE,map.data());
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+ glGenerateMipmap(GL_TEXTURE_2D);
 }
 const V red{1,.295f,.078f},darkred{.77f,.168f,.051f},fur{.148f,.126f,.141f},cream{1,.906f,.757f};
 #include "plush.inc"

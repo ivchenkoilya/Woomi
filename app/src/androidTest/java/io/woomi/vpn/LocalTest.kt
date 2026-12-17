@@ -126,7 +126,7 @@ class LocalTest {
             if(n==1){
                 if(publicServers.value.size<2) break
                 val other=publicServers.value.filter{it.ip !in results}
-                val picked=other.firstOrNull{it.protocol=="VLESS"} ?: other.first()
+                val picked=other.firstOrNull{it.protocol.startsWith("VLESS")} ?: other.first()
                 v.put("selected","pool-${publicServers.value.indexOf(picked)+1}")
             }
             ctx.command("on")

@@ -11,9 +11,16 @@ Vertex hoodPoint(float u,float v){
       .13f+y*r.y*(.934f+.139f*y+flute)+.081f*peak*r.y-.14f*k-.105f*pinch*k,
       r.z-.224f*x*x*k+.019f*cos(6*u+v*5)*r.y-.014f*seam};
     p.y-=.279f*max(y,0.f)*k;
+    // Rolled edge, recessed channels and a seam sewn through the outer layer.
+    float fold=exp(-sq((v-.282f)*21.f));
+    float rim=exp(-sq((v-.365f)*39.f));
+    float thread=exp(-sq((v-.346f)*41.f))*(.5f+.5f*cos(u*70));
+    p.z+=.046f*fold-.025f*rim;
+    p.y+=.023f*y*fold;
     float shade=sat((v-.072f)*6.36f);
     float ao=(.29f+.73f*shade)*(.96f+.041f*cos(v*31.f))*(1-.22f*seam);
-    V delta={-.48f*p.x*k,(-.108f-p.y)*k*.62f,.095f*k+.046f*k*cos(16*u)};
+    ao*=1.f+.096f*fold-.29f*rim+.25f*thread;
+    V delta={-.48f*p.x*k,(-.108f-p.y)*k*.62f,.095f*k+.069f*k*cos(16*u)};
     return Vertex{p,{},ao,delta};
 }
 struct Studio{
@@ -21,6 +28,7 @@ struct Studio{
  GLint path;int quality=2;
  GLuint obj,bg;GLint tr,dye,closing;
  Studio(){
+  yarnMap();
   obj=program(vert,frag);bg=program(flat,sky);
   tr=glGetUniformLocation(obj,"tr");dye=glGetUniformLocation(obj,"dye");closing=glGetUniformLocation(obj,"morph");
   path=glGetUniformLocation(obj,"path[0]");
@@ -29,14 +37,14 @@ struct Studio{
     float r=1+.205f*cos(tau*v);
     return Vertex{{r*cos(u),r*sin(u),.205f*sin(tau*v)},{},.94f+.06f*cos(tau*v),{}};
   });
-  mitten.surface(26,16,ball,1350,.095f);
+  mitten.surface(26,16,ball,850,.095f);
   face.surface(62,34,[](float u,float v){
     auto a=ball(u,v);
     a.tone=.56f+.44f*sat(a.p.z);
     return a;
-  },13900,.069f);
-  foot.surface(38,23,ball,3900,.085f);
-  hood.surface(108,60,hoodPoint,25500,.031f,true);
+  },8200,.084f);
+  foot.surface(38,23,ball,2500,.099f);
+  hood.surface(108,60,hoodPoint,14900,.041f,true);
   body.surface(88,62,[](float u,float v){
     const V keys[]={{.01,-1.33,1},{.51,-1.31,.86},{.75,-1.25,1},{.77,-1.13,.91},{.90,-1.063,1},{.91,-.966,1},{.86,-.90,.89},{.897,-.83,1},{.88,-.73,1},{.842,-.665,.93},{.852,-.52,1},{.782,-.321,1},{.804,-.224,.85},{.83,-.105,1},{.697,.002,.82},{.002,.08,1}};
     V r=curve(keys,v);
@@ -45,13 +53,13 @@ struct Studio{
     float rad=r.x*(1+rib+.016f*cos(7*u+6*v));
     float wave=.025f*sin(u*3+v*5)+.013f*sin(6*u+v*13);
     return Vertex{{x*rad,r.y+wave,z*rad*.858f},{},r.z*(.97f-.35f*sat(2.4f*(r.y+.58f)))+rib*5,{}};
-  },10200,.031f);
+  },4900,.041f);
   sleeve.surface(48,28,[](float u,float v){
     auto a=ball(u,v);
     float rib=.072f*exp(-sq((a.p.y+.335f)*10));
     a.p.x*=1-rib;a.p.z*=1-rib;a.tone=.93f-rib*2;
     return a;
-  },3650,.067f);
+  },2000,.079f);
   cuff.surface(96,10,[](float u,float v){
     float rad=.86f+.12f*sin(pi*v)+.037f*cos(24*u);
     return Vertex{{rad*sin(u),v*2-1,rad*cos(u)},{},.925f+.083f*cos(24*u),{}};
@@ -106,17 +114,20 @@ struct Studio{
         float x=.071f*i;
         bead(pocket,{x,-.154f+.235f*x*x,.098f-.09f*x*x},{.022f,.005f,.006f},{1,.563f,.276f},0);
     }
-    draw(plain,pocket.shift({.199f,-.044f,.122f}).rz(.16f).scale(.074f,.034f,.009f),{1,.66f,.27f},0);
+    auto badge=pocket.shift({0,-.013f,.139f});
+    draw(orb,badge.scale(.119f,.119f,.027f),cream,7);
+    draw(ring,badge.scale(.115f,.115f,.067f),{.97f,.57f,.228f},5);
     for(float side:{-1.f,1.f})
-        draw(foot,root.shift({side*.502f,-1.165f,.562f}).rz(-side*.28f).scale(.352f,.321f,.369f),fur,2);
-    draw(orb,chest.shift({0,-.077f,-.044f}).scale(.91f,.228f,.669f),darkred);
-    draw(sleeve,head.shift({0,-.153f,-.187f}).scale(.969f,.734f,.668f),red);
-    draw(face,head.shift({0,-.013f,.04f}).scale(.906f,.767f,.733f),fur,2);
+        draw(foot,root.shift({side*.525f,-1.165f,.542f}).rz(-side*.28f).scale(.352f,.321f,.369f),fur,2);
+
+    draw(sleeve,head.shift({0,-.19f,-.187f}).scale(.969f,.734f,.668f),red);
+    draw(face,head.shift({0,-.013f,.04f}).scale(.906f,.767f,.705f),fur,2);
     draw(hood,head,red,1,snug);
     float blink=max(.929f*pet,sat(1.f-abs(remainder(t+1.8f,4.12f))*10.f));
     for(float side:{-1.f,1.f}){
       Frame eye=head.shift({side*(.244f-.093f*snug),-.044f-.042f*snug,.76f})
         .ry(side*.163f).scale(1-.372f*snug,(1-.452f*snug)*(1-.946f*blink),1-.251f*snug);
+      draw(orb,eye.shift({0,0,-.051f}).scale(.228f,.255f,.16f),{.054f,.032f,.037f},0);
       draw(orb,eye.scale(.21f,.239f,.183f),{1,.932f,.815f},0);
       Frame iris=eye.ry(eyeX*.36f-side*.296f).rx(-.08f-eyeY*.38f).shift({0,0,.165f});
       draw(orb,iris.scale(.102f,.121f,.05f),{.063f,.045f,.059f},3);
@@ -134,7 +145,7 @@ struct Studio{
       float hi=side>0?wave:0;
       float tug=sat(.96f*pull*(1.f-.81f*max(0.f,-side*sidePull))+.77f*busy+.32f*linked);
       float gripX=.294f+.578f*tug+.031f*twist;
-      V grip{side*gripX,-.432f+.211f*tug-.16f*pull*max(0.f,side*sidePull)+.031f*breath,1.016f-.11f*tug};
+      V grip{side*gripX,-.446f+.149f*tug-.16f*pull*max(0.f,side*sidePull)+.031f*breath,1.055f-.065f*tug};
       V paw=mix(grip,V{side*(1.106f+.107f*sin(t*16)),.35f+.053f*breath,.702f},hi);
       V elbow={side*(.76f+.182f*tug+.09f*hi),-.48f+.215f*hi,.43f};
       V axis=(elbow-paw).unit();
@@ -142,7 +153,7 @@ struct Studio{
       V cut=paw+axis*.204f;
       Frame wrist{chest.rot(across),chest.rot(axis),chest.rot(across.cross(axis)),chest.at(cut)};
       float length=(elbow-cut).len();
-      draw(sleeve,chest.shift({side*.672f,-.339f,.31f}).scale(.316f,.332f,.32f),red);
+      draw(sleeve,chest.shift({side*.657f,-.371f,.261f}).scale(.303f,.301f,.307f),red);
       draw(sleeve,wrist.shift({0,length*.55f,0}).scale(.301f,.251f+.51f*length,.308f),red);
       draw(cuff,wrist.scale(.235f,.093f,.236f),darkred);
       draw(ring,wrist.shift({0,-.088f,0}).rx(pi*.5f).scale(.202f,.202f,.088f),red);
@@ -150,7 +161,7 @@ struct Studio{
       V bend=grip+V{0,0,.032f};
       bend=mix(bend,V{start.x+side*.065f,-.411f,1.025f},hi);
       V end=bend+V{side*(.022f-.062f*tug)+.068f*sin(3.1f*t+side*.7f)+.124f*hi,
-          -.439f+.108f*tug+.023f*twist,.016f};
+          -.415f+.108f*tug+.023f*twist,.133f};
       rope(chest,start,start+V{side*.03f,-.088f,.112f},bend+V{-side*.082f,.11f,.0f},bend);
       rope(chest,bend,bend+V{side*.042f,-.112f,.013f},end+V{-.026f*twist,.13f,.019f},end);
       Frame fist=chest.shift(paw).rz(side*(.24f+.52f*hi));
