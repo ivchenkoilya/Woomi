@@ -7,7 +7,7 @@
 header,main,footer{width:min(1120px,91vw);margin:auto}header,nav,footer,.row,#methods,button,.logo{display:flex;align-items:center}header,footer,.row{justify-content:space-between}
 header{height:92px;border-bottom:1px solid var(--line)}.logo{font:900 30px W,sans-serif;letter-spacing:-1.6px}.logo b{margin-left:11px;font:900 11px W;letter-spacing:.6px;padding:4px 8px;color:#ffad75;border-radius:8px;background:#ff843822}
 .logo span{width:20px;height:20px;background:#fff5e8;border-radius:50%;margin:1px;display:grid;place-items:center}.logo span:before{content:'';position:relative;left:2px;background:#181225;width:9px;height:10px;border-radius:50%}
-nav{gap:27px;font-size:14px;font-weight:600}a{text-decoration:none;color:inherit}a:hover{color:var(--peach)}.capsule{display:flex;align-items:center;gap:8px;padding:12px 19px;border-radius:30px;background:#ffffff09;border:1px solid #d5c4ff38}
+nav{gap:27px;font-size:14px;font-weight:600}a{text-decoration:none;color:inherit}a:hover{color:var(--peach)}.capsule{white-space:nowrap;display:flex;align-items:center;gap:8px;padding:12px 19px;border-radius:30px;background:#ffffff09;border:1px solid #d5c4ff38}
 svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px}.tg{fill:#8dc8ff;stroke:#8dc8ff}
 .hero{display:grid;grid-template-columns:1fr minmax(390px,468px);align-items:center;gap:6%;padding:40px 2% 62px}
 .visual{text-align:center;position:relative;isolation:isolate}.eyebrow{display:flex;align-items:center;justify-content:center;gap:11px;font:900 12px W;letter-spacing:2px;color:var(--lav)}.eyebrow i{width:7px;height:7px;border-radius:50%;background:#c297ff;box-shadow:0 0 14px 3px #935fff}
@@ -99,5 +99,5 @@ details[open] summary{color:#ffb98e}.faq p{max-width:780px}.faq details:last-chi
 
 .scene:not(:has(.ready)) :is(.ring,.ground,.planet,.moon){visibility:hidden}
 .visual:not(:has(.ready)) .caption{visibility:hidden}
-@media(min-width:385px) and (max-width:730px){nav>a[href="#plans"]{display:block!important;font-size:12px}.logo{font-size:23px}.logo span{width:15px;height:15px}.capsule{padding:9px;font-size:12px}nav{gap:10px}}
+@media(min-width:460px) and (max-width:730px){nav>a[href="#plans"]{display:block!important;font-size:12px}.logo{font-size:23px}.logo span{width:15px;height:15px}.capsule{padding:9px;font-size:12px}nav{gap:10px}}
 @media(max-width:730px){.hero{padding-top:22px}.visual h1{margin-bottom:6px}.caption{margin-bottom:3px}}

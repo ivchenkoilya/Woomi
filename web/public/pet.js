@@ -158,18 +158,24 @@ async function start(){
  const draw=await stage(gl)
  const reduce=matchMedia('(prefers-reduced-motion: reduce)'), pause=document.querySelector('#pause')
  let active=true,paused=reduce.matches,raf=0,prev=0,t=0,nextLook=2+random()*3,blinkAt=1.6+random()*3
+ let slow=0,cap=815
  let x=0,y=0,ex=0,ey=0,yaw=0,tilt=0,focus=0,point=null,drag=0,last=-6,trick=0,deadline=0
  const schedule=()=>{if(!raf&&active&&!document.hidden)raf=requestAnimationFrame(frame)}
  function resize(){
-   const w=Math.min(815,Math.round(pet.clientWidth*min(devicePixelRatio,2)))
+   const w=Math.min(cap,Math.round(pet.clientWidth*min(devicePixelRatio,2)))
    if(w>0 && canvas.width!==w){canvas.width=w;canvas.height=Math.round(w*1.12)}
    schedule()
  }
  function frame(now){
    raf=0
    if(!active||document.hidden)return
-   const dt=prev?min(.06,(now-prev)/1000):.016
+   if(prev&&!paused&&now-prev<13){schedule();return}
+   const dt=prev?min(.105,(now-prev)/1000):.016
    prev=now
+   if(!paused && cap>460){
+     slow=dt>.038?slow+1:max(0,slow-1)
+     if(slow>=21){slow=0;cap=max(460,Math.round(cap*.8));resize()}
+   }
    if(!paused||t<deadline)t+=dt
    const ease=k=>paused&&t>=deadline?0:1-exp(-k*dt)
    if(t>nextLook&&t>focus&&!point){x=(random()-.5)*1.24;y=(random()-.43)*.84;nextLook=t+2.7+random()*5}
@@ -181,6 +187,8 @@ async function start(){
    const life=t-last,smooth=q=>q*q*(3-2*q)
    const gesture=smooth(max(0,min(1,life/.58,(2.25-life)/.83)))
    draw(t,yaw,tilt,ex,ey,blink,trick===0?gesture:0,trick===1?.79*gesture:0,trick===0?gesture*.64:0)
+   const pose=life>=2.25?'idle':gesture>.84?(trick===0?'wave':'hood'):'moving'
+   if(canvas.dataset.pose!==pose)canvas.dataset.pose=pose
    if(!canvas.classList.contains('ready')){canvas.classList.add('ready');pet.disabled=false;pause.hidden=false}
    if(!paused||t<deadline)schedule()
    else prev=0

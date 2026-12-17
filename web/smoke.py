@@ -29,14 +29,15 @@ with sync_playwright() as p:
             page.screenshot(path=f'screens/{width}-{name}.jpg',quality=89)
         snap('loading')
         assert page.evaluate('document.documentElement.scrollWidth')<=width
+        assert page.evaluate("document.querySelector('nav').getBoundingClientRect().left - document.querySelector('.logo').getBoundingClientRect().right > 5")
         page.locator('canvas.ready').wait_for(timeout=15000)
         snap('main')
         page.locator('.pet').click()
-        page.wait_for_timeout(1020)
+        page.locator('canvas[data-pose="wave"]').wait_for(timeout=12000)
         snap('wave')
-        page.wait_for_timeout(2000)
+        page.locator('canvas[data-pose="idle"]').wait_for(timeout=12000)
         page.locator('.pet').click()
-        page.wait_for_timeout(950)
+        page.locator('canvas[data-pose="hood"]').wait_for(timeout=12000)
         snap('hood')
         page.locator('#pause').click()
         assert page.locator('#pause').get_attribute('aria-pressed')=='true'
