@@ -28,7 +28,7 @@ fun Context.command(op:String,pause:Int=0) {
     if(op=="stop" || op=="pause")startService(intent) else startForegroundService(intent)
 }
 @Suppress("DEPRECATION")
-fun Context.ssid():String=(getSystemService(WIFI_SERVICE) as? WifiManager)?.connectionInfo?.ssid?.trim('"')?.takeUnless{it=="<unknown ssid>"}?:""
+fun Context.ssid():String=(getSystemService(Context.WIFI_SERVICE) as? WifiManager)?.connectionInfo?.ssid?.trim('"')?.takeUnless{it=="<unknown ssid>"}?:""
 
 data class Proof(val ip:String,val ms:Int)
 private fun verify(network:Network,lookup:Boolean):Proof? {
@@ -37,7 +37,7 @@ private fun verify(network:Network,lookup:Boolean):Proof? {
     for(url in urls) {
         val result=runCatching {
             val t=SystemClock.elapsedRealtime()
-            val conn=network.openConnection(URL(url),Proxy.NO_PROXY) as HttpsURLConnection
+            val conn=network.openConnection(URL(url),java.net.Proxy.NO_PROXY) as HttpsURLConnection
             try {
                 conn.connectTimeout=4000; conn.readTimeout=4000; conn.instanceFollowRedirects=false
                 conn.useCaches=false
@@ -114,6 +114,7 @@ class Control:Service() {
                         delay((until-System.currentTimeMillis()).coerceAtLeast(0))
                     }
                     val v=vault
+                    if(!v.yes("disclosure"))return@launch finish("permission")
                     val p=v.selected()?:return@launch finish("profile")
                     val raw=v.config(p.id)
                     val conf=configured(raw,v,packageName)

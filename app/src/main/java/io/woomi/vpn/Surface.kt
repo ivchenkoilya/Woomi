@@ -8,8 +8,9 @@ import android.os.Build
 import android.service.quicksettings.*
 import android.widget.RemoteViews
 
+fun toggleToken(c:Context):String=c.vault.str("nonce").ifEmpty {java.util.UUID.randomUUID().toString().also{c.vault.put("nonce",it)}}
 private fun Context.open(action:String)=PendingIntent.getActivity(this,action.hashCode(),Intent(this,MainActivity::class.java)
-    .setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    .setAction(action).putExtra("token",toggleToken(this)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 private fun Context.task(action:String)=PendingIntent.getService(this,action.hashCode(),Intent(this,Control::class.java)
     .setAction(action),PendingIntent.FLAG_IMMUTABLE)
 fun Context.note(s:Live):Notification {
@@ -38,7 +39,7 @@ class Quick:TileService(){
     @Suppress("DEPRECATION")
     override fun onClick(){
         if(Build.VERSION.SDK_INT>=34) startActivityAndCollapse(open("toggle"))
-        else startActivityAndCollapse(Intent(this,MainActivity::class.java).setAction("toggle").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        else startActivityAndCollapse(Intent(this,MainActivity::class.java).setAction("toggle").putExtra("token",toggleToken(this)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 open class Small:AppWidgetProvider(){

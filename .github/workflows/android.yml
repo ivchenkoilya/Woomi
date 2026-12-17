@@ -13,4 +13,15 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :app:compilePersonalPreviewKotlin
+      - run: ./gradlew :app:testPersonalDebugUnitTest :app:assemblePersonalPreview :app:assembleCommercialDebug
+      - run: |
+          cp app/build/outputs/apk/personal/preview/*.apk WOOMI-VPN-0.1.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose WOOMI-VPN-0.1.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 WOOMI-VPN-0.1.0.apk
+          sha256sum WOOMI-VPN-0.1.0.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WOOMI-Android
+          path: |
+            WOOMI-VPN-0.1.0.apk
+            SHA256SUMS
