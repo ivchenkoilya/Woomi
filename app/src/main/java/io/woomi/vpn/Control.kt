@@ -86,7 +86,7 @@ private fun verify(network: Network, lookup: Boolean): Proof? {
     return null
 }
 
-class Control : Service() {
+class Control : VpnService() {
     private val worker = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + worker)
     private val engine by lazy { GoBackend(applicationContext) }
@@ -130,7 +130,9 @@ class Control : Service() {
         )
     }
 
-    override fun onBind(i: Intent?): IBinder? = null
+    private var sharedFd: ParcelFileDescriptor? = null
+    private var bound = false
+    override fun onRevoke() { scope.launch { finish("revoked") } }
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
         val op = i?.action ?: "on"
@@ -172,8 +174,19 @@ class Control : Service() {
                             delay((until - System.currentTimeMillis()).coerceAtLeast(0))
                         }
                         val v = vault
-                        if (!v.yes("disclosure")) return@launch finish("permission")
+                        if (!v.yes(v.consent())) return@launch finish("permission")
                         val saved = v.selected() ?: return@launch finish("profile")
+                        if (saved.shared && BuildConfig.PERSONAL) {
+                            if (VpnService.prepare(applicationContext)!=null) return@launch finish("permission")
+                            while (!eligible()) {
+                                publish(Live(Phase.WAITING,id=saved.id))
+                                delay(2000)
+                            }
+                            try { sharedSession(saved) }
+                            catch(e:CancellationException){ throw e }
+                            catch(e:Exception){ finish("pool") }
+                            return@launch
+                        }
                         val p =
                             if (v.yes("best") && !saved.partial) {
                                 val profiles = v.list().filter { it.id in v.set("fav") }
@@ -364,6 +377,101 @@ class Control : Service() {
         }
     }
 
+    private fun publicTun(): ParcelFileDescriptor {
+        val b = Builder().setSession("WOOMI · Public").setMtu(1400)
+            .addAddress("10.116.0.2",32).addAddress("fd33:574f:4f4d::2",128)
+            .addRoute("0.0.0.0",0).addRoute("::",0).addDnsServer("10.116.0.1")
+        val packages = vault.set("apps") - packageName
+        when(vault.num("mode")){
+            1 -> {
+                require(packages.isNotEmpty())
+                (packages+packageName).forEach { b.addAllowedApplication(it) }
+            }
+            2 -> packages.forEach { b.addDisallowedApplication(it) }
+        }
+        return requireNotNull(b.establish())
+    }
+
+    private suspend fun sharedSession(profile:Profile) {
+        publish(Live(Phase.STARTING,id=profile.id),true)
+        samples.value=emptyList()
+        Relay.bind(this)
+        bound=true
+        val old=publicServers.value
+        val want = vault.slot()
+        val known = old.getOrNull(want-1)
+        val nodes = if(known!=null && withContext(Dispatchers.IO){Relay.start(-1,known.args())>0}) old
+                    else findNodes()
+        publicServers.value=nodes
+        if(nodes.isEmpty())return finish("pool")
+        val first=nodes.getOrNull(want-1)?:nodes.first()
+        val attempts=(listOf(first)+nodes).distinctBy{it.ip}
+        var totalRx=0L
+        var totalTx=0L
+        currentCoroutineContext().ensureActive()
+        val fd=publicTun()
+        sharedFd=fd
+        for(node in attempts) {
+            currentCoroutineContext().ensureActive()
+            check(Relay.start(fd.fd,node.args())==0)
+            val index=nodes.indexOf(node)+1
+            var s=Live(Phase.CHECKING,id=profile.id,relay=node.ip,dns="Cloudflare · DoH",
+                locked=isLockdownEnabled,always=isAlwaysOn,reason=index.toString(),rx=totalRx,tx=totalTx)
+            publish(s,true)
+            var last=SystemClock.elapsedRealtime()
+            var next=0L
+            var confirmed=false
+            var failures=0
+            var path=physical().toSet()
+            while(currentCoroutineContext().isActive){
+                if(!eligible() && !isAlwaysOn && !isLockdownEnabled) return finish("network")
+                val now=SystemClock.elapsedRealtime()
+                val current=physical().toSet()
+                if(path!=current){
+                    path=current
+                    proof?.cancel();proof=null;next=0L;confirmed=false
+                    s=s.copy(time=null,ip="")
+                }
+                val net=vpnNetwork()
+                val result=proof
+                if(result!=null && result.isCompleted){
+                    val test=result.await()
+                    proof=null
+                    confirmed=test!=null && net!=null && Relay.bytes(true)>0
+                    if(confirmed && test!=null){
+                        s=s.copy(ip=test.ip.ifEmpty{s.ip},time=test.ms)
+                        if(!hadPeer){hadPeer=true;began=now}
+                        failures=0;next=now+30000
+                    }else{failures++;next=now+1000}
+                }
+                if(net==null) confirmed=false
+                if(now>=next && proof==null){
+                    if(net!=null) {
+                        val lookup=vault.yes("ip") && s.ip.isBlank()
+                        proof=scope.async(Dispatchers.IO){ withTimeoutOrNull(10500){ verify(net,lookup) } }
+                    } else { failures++;next=now+2000 }
+                }
+                val rx=totalRx+Relay.bytes(true)
+                val tx=totalTx+Relay.bytes(false)
+                s=s.copy(phase=when{confirmed->Phase.ONLINE;failures>0->Phase.LOST;else->Phase.CHECKING},
+                    since=if(hadPeer)began else 0L,rx=rx,tx=tx,
+                    down=speed(rx-s.rx,now-last),up=speed(tx-s.tx,now-last))
+                samples.value=(samples.value+(s.down to s.up)).takeLast(60)
+                publish(s)
+                last=now
+                if(failures>=2 || failures>0 && !vault.yes("retry",true)){
+                    proof?.cancel();proof=null
+                    totalRx=rx;totalTx=tx
+                    break
+                }
+                delay(1000)
+            }
+            Relay.stop()
+            if(!vault.yes("retry",true))break
+        }
+        finish("pool")
+    }
+
     private fun shutdownTunnel() {
         proof?.cancel()
         proof = null
@@ -378,6 +486,13 @@ class Control : Service() {
                 )
             )
         hadPeer = false
+        if (bound) {
+            Relay.stop()
+            sharedFd?.close()
+            sharedFd=null
+            Relay.bind(null)
+            bound=false
+        }
         expected = true
         try {
             engine.setState(tunnel, Tunnel.State.DOWN, null)

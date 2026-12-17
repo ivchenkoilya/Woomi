@@ -39,6 +39,7 @@ class LocalTest {
         Thread.sleep(2500)
         check(VpnService.prepare(ctx) == null) { "No emulator consent" }
         v.put("disclosure", true)
+        v.put("fx",0)
         v.put("mode", 1)
         v.put("apps", setOf("com.android.settings"))
         ctx.startActivity(
@@ -82,5 +83,54 @@ class LocalTest {
             v.delete(id)
         }
         assertEquals(Phase.OFF, state.value.phase)
+    }
+
+    // Explicit, isolated smoke test on an empty Android emulator. Only the test
+    // app is active. The host runner never routes via the volunteer network.
+    @Test fun publicInternet(){
+        val ins=InstrumentationRegistry.getInstrumentation()
+        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("egress")=="yes")
+        val ctx=ins.targetContext.applicationContext
+        val v=ctx.vault
+        check(v.list().isEmpty())
+        check(VpnService.prepare(ctx)==null)
+        v.put("mode",1)
+        v.put("apps",setOf("com.android.settings"))
+        v.put("poolConsent",true)
+        v.put("selected","pool-auto")
+        v.put("fx",0)
+        ctx.startActivity(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        Thread.sleep(2000)
+        val results=mutableSetOf<String>()
+        val report=File(ctx.filesDir,"egress.txt")
+        report.writeText("Beginning availability checks\n")
+        for (n in 0..1) {
+            if(n==1){
+                if(publicServers.value.size<2) break
+                v.put("selected",if(results.firstOrNull()==publicServers.value[0].ip)"pool-2" else "pool-1")
+            }
+            ctx.command("on")
+            try{
+                var previous=Phase.OFF
+                for(attempt in 0..80){
+                    Thread.sleep(1000)
+                    val s=state.value
+                    if(s.phase!=previous){
+                        report.appendText("pool=${publicServers.value.size} state=${s.phase} reason=${s.reason} in=${s.rx} out=${s.tx} HTTPS=${s.time}\n")
+                        previous=s.phase
+                    }
+                    if(s.phase==Phase.ONLINE){
+                        check(s.rx>0 && s.tx>0 && s.time!=null && s.relay.isNotEmpty())
+                        results.add(s.relay)
+                        break
+                    }
+                    if(s.phase==Phase.FAILED)break
+                }
+            }finally{
+                ctx.command("stop");Thread.sleep(2300)
+            }
+        }
+        report.appendText("Distinct confirmed relays = ${results.size}\n")
+        assertEquals(report.readText(),2,results.size)
     }
 }

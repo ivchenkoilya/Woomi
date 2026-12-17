@@ -131,7 +131,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Статистика", "Statistics"), icon = Icons.Rounded.Insights) {
                                 m.show(Page.DATA)
                             }
-                            Info("WOOMI VPN   ·   0.1.0   /   THE FIRST HIDE")
+                            Info("WOOMI VPN   ·   0.2.0   /   ORBIT")
                         }
                         Page.PROFILE -> {
                             Image(
@@ -160,7 +160,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Исходный код и лицензии", "Source & licenses")) {
                                 a.url("https://github.com/ivchenkoilya/Woomi")
                             }
-                            Info("0.1.0   ·   THE FIRST HIDE")
+                            Info("0.2.0   ·   ORBIT")
                         }
                         Page.NETWORK -> Network(enabled)
                         Page.SAFETY -> {
@@ -222,8 +222,8 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Choices(
                                 listOf(
                                     t("Как в системе", "System"),
-                                    t("Персик", "Peach"),
-                                    t("Графит", "Graphite"),
+                                    t("Рассвет", "Dawn"),
+                                    t("Орбита", "Orbit"),
                                     "AMOLED Black",
                                 ),
                                 "theme",
@@ -340,6 +340,47 @@ fun Nodes(enabled: Boolean) {
             2 -> filtered.filter { it.id in fav }
             else -> filtered
         }
+    if (BuildConfig.PERSONAL) {
+        val servers by publicServers.collectAsStateWithLifecycle()
+        val live by state.collectAsStateWithLifecycle()
+        val color=if(fg==Ink) Color(0xFF7346B7) else Color(0xFFBFA8FF)
+        fun selectSlot(i:Int){
+            v.put("best",false)
+            v.put("selected",if(i==0)"pool-auto" else "pool-$i")
+            m.show(Page.HOME)
+            a.connect()
+        }
+        Column(Modifier.fillMaxWidth().clip(rounded(27))
+            .background(Brush.linearGradient(listOf(Color(0xFF463177),Color(0xFF261F47))))
+            .border(1.dp,color.copy(.22f),rounded(27)).padding(19.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Icon(Icons.Rounded.Bolt,null,tint=Color(0xFFFFA06B),modifier=Modifier.size(28.dp))
+                Text(t("Автовыбор","Automatic"),color=Color.White,fontFamily=Heavy,fontWeight=FontWeight.Black,fontSize=23.sp)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(t("Вуми проверит связь и выберет доступный сервер. Никаких файлов и паролей.",
+                "Woomi checks the connection and picks a working relay. No files or passwords."),
+                color=Color(0xFFDCD5F4),fontSize=14.sp,lineHeight=20.sp)
+            Spacer(Modifier.height(15.dp))
+            Button({selectSlot(0)},enabled=enabled,shape=rounded(18),modifier=Modifier.fillMaxWidth().heightIn(min=51.dp),
+                colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFF935C),contentColor=Ink)){
+                Text(t("Найти и подключить","Find and connect"),fontFamily=Heavy,fontSize=17.sp,fontWeight=FontWeight.Black)
+            }
+        }
+        Section(t("Публичные серверы","Public servers"))
+        if(servers.isEmpty()) Info(t("Здесь появятся до двух серверов, которые ответили из твоей сети.","Up to two relays that respond on your network will appear here."))
+        servers.forEachIndexed { index,node ->
+            Cell(v.poolName(index+1),node.ip+"  ·  "+node.ms+" ms",
+                if(live.relay==node.ip || !live.phase.busy() && v.selected()?.shared==true && v.slot()==index+1)
+                    Icons.Rounded.CheckCircle else Icons.Rounded.Public,
+                end=if(live.relay==node.ip && live.phase==Phase.ONLINE)t("Активен","Active")else "",
+                enabled=enabled){selectSlot(index+1)}
+        }
+        Info(t("Только для тестов. Владельцы узлов могут вести журналы. Проверка доступности не подтверждает приватность.",
+            "For testing only. Relay operators may keep logs. Availability does not imply privacy."))
+        Section(t("Свой сервер","Your server"))
+    }
+
     if (profiles.isNotEmpty()) {
         Field(q, t("Поиск по названию", "Search")) { q = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -407,44 +448,7 @@ fun Nodes(enabled: Boolean) {
             )
     }
     Action(t("Импорт WireGuard", "Import WireGuard"), enabled) { m.add() }
-    if (BuildConfig.PERSONAL) {
-        Section(t("Бесплатный тест · VPNBook", "Personal test · VPNBook"))
-        Info(
-            t(
-                "Выбери узел и получи личный файл .conf. Профиль действует 7 дней с выдачи на одном устройстве. VPNBook хранит IP и время подключения до недели. Серверы могут быть недоступны.",
-                "Choose a node and obtain a personal .conf for one device. Expires 7 days after issue. VPNBook logs IP and connection time for up to a week. Availability varies.",
-            )
-        )
-        demos.chunked(2).forEach { pair ->
-            val l = pair.first()
-            Row(
-                Modifier.fillMaxWidth()
-                    .clip(rounded(20))
-                    .background(panel)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    l.flag + "  " + v.t(l.ru, l.en),
-                    Modifier.weight(1f),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                )
-                pair.forEach { n ->
-                    TextButton(
-                        { m.add(n.host) },
-                        enabled = enabled,
-                        contentPadding = PaddingValues(6.dp),
-                    ) {
-                        Text(n.host.substringBefore('.').uppercase(), fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-        TextButton({ a.url("https://www.vpnbook.com/status") }) {
-            Text(t("Статус у провайдера ↗", "Provider status ↗"))
-        }
-    }
+
 }
 
 @Composable
@@ -814,14 +818,14 @@ fun Data(s: Live) {
             }
         }
         Cell(
-            "WireGuard",
+            if(s.relay.isBlank()) "WireGuard" else "Shadowsocks",
             "↓ " + bytes(s.rx) + "    ↑ " + bytes(s.tx),
             end =
                 if (s.since > 0)
                     elapsed((android.os.SystemClock.elapsedRealtime() - s.since) / 1000)
                 else "",
         )
-        Cell(
+        if(s.relay.isBlank()) Cell(
             t("Последнее рукопожатие", "Last handshake"),
             if (s.hs > 0) fmt.format(Date(s.hs)) else "—",
         )

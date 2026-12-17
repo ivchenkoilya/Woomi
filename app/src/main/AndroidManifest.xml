@@ -22,7 +22,9 @@
                 <data android:mimeType="text/x-wg-quick"/>
             </intent-filter>
         </activity>
-        <service android:name=".Control" android:exported="false" android:foregroundServiceType="systemExempted"/>
+        <service android:name=".Control" android:exported="false" android:permission="android.permission.BIND_VPN_SERVICE" android:foregroundServiceType="systemExempted">
+            <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
+        </service>
         <service android:name=".Quick" android:label="WOOMI VPN" android:icon="@drawable/eyes" android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true"/>

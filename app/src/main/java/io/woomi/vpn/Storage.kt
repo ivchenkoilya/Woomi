@@ -98,7 +98,14 @@ class Vault(private val context: Context) {
             }
             .sortedByDescending { it.added }
 
-    fun selected() = list().find { it.id == str("selected") }
+    fun selected():Profile? {
+        val id=str("selected","pool-auto")
+        return if(BuildConfig.PERSONAL && id in setOf("pool-1","pool-2","pool-auto"))
+            Profile(id,poolName(slot()),"",0,false)
+        else list().find{it.id==id}
+    }
+
+    fun consent() = if(selected()?.shared==true) "poolConsent" else "disclosure"
 
     fun config(id: String) = parseWG(open("wg$id"))
 
@@ -140,7 +147,7 @@ class Vault(private val context: Context) {
                 .remove("rtt$id")
                 .putStringSet("ids", set("ids") - id)
                 .putStringSet("fav", set("fav") - id)
-        if (id == str("selected")) e.remove("selected")
+        if (id == str("selected")) e.putString("selected","").remove("poolConsent")
         e.apply()
         version.update { it + 1 }
     }
@@ -164,6 +171,7 @@ class Vault(private val context: Context) {
     }
 
     fun wipe() {
+        publicServers.value=emptyList()
         check(disk.edit().clear().commit())
         KeyStore.getInstance("AndroidKeyStore").apply {
             load(null)

@@ -205,7 +205,7 @@ class MainActivity : ComponentActivity() {
                         runOnUiThread {
                             if (
                                 vm.unlocked &&
-                                    vault.yes("disclosure") &&
+                                    vault.yes(vault.consent()) &&
                                     vault.yes("autoNetwork") &&
                                     vm.page == Page.HOME &&
                                     !state.value.phase.busy() &&
@@ -328,12 +328,12 @@ class MainActivity : ComponentActivity() {
             vm.show(Page.APPS)
             return
         }
-        if (!v.yes("disclosure")) {
+        if (!v.yes(v.consent())) {
             vm.confirm = "consent"
             return
         }
         if (
-            Build.VERSION.SDK_INT >= 33 &&
+            v.selected()?.shared != true && Build.VERSION.SDK_INT >= 33 &&
                 !v.yes("asked") &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
                     PackageManager.PERMISSION_GRANTED
@@ -349,7 +349,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVpn() {
-        if (!vault.yes("disclosure") || vault.selected() == null) return
+        if (!vault.yes(vault.consent()) || vault.selected() == null) return
         runCatching { command("on") }
             .onFailure { vm.msg("Не удалось запустить VPN", "Could not start VPN") }
     }

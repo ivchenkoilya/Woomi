@@ -30,6 +30,7 @@ data class Live(
     val reason: String = "",
     val dns: String = "",
     val partial: Boolean = false,
+    val relay: String = "",
 )
 
 data class Location(val code: String, val ru: String, val en: String, val host: String) {

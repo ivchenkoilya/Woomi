@@ -15,12 +15,12 @@ capture() {
   adb exec-out screencap -p > "captures/$1.png"
 }
 capture 01-home
-adb shell input tap 540 1930
+adb shell input tap 540 1815
 sleep 2
 capture 02-servers
 adb shell input keyevent BACK
 sleep 3
-adb shell input tap 960 218
+adb shell input tap 960 160
 sleep 2
 capture 03-settings
 adb shell input keyevent BACK
@@ -29,6 +29,9 @@ adb shell cmd uimode night yes
 adb shell am start -W -n "$pkg/io.woomi.vpn.MainActivity"
 sleep 5
 capture 04-night
+adb shell input swipe 498 814 895 815 350
+sleep 0.35
+capture 05-turn
 adb uninstall "$pkg"
 adb install -r app/build/outputs/apk/personal/debug/*.apk
 adb install -r app/build/outputs/apk/androidTest/personal/debug/*.apk
@@ -56,7 +59,13 @@ echopid=$!
   done
 ) &
 peerpid=$!
-timeout 110 adb shell am instrument -w -e publicKey "$server" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/instrument.log
+timeout 110 adb shell am instrument -w -e class io.woomi.vpn.LocalTest#kernelPeerEcho -e publicKey "$server" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/instrument.log
 sudo wg show woomi0 transfer | cut -f2-
 adb logcat -d -b crash | tail -35
 grep 'OK (1 test)' /tmp/instrument.log
+adb shell am force-stop "$pkg"
+adb shell appops set "$pkg" ACTIVATE_VPN allow
+timeout 205 adb shell am instrument -w -e class io.woomi.vpn.LocalTest#publicInternet -e egress yes "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/internet.log
+adb exec-out run-as "$pkg" cat files/egress.txt || true
+adb logcat -d -b crash | tail -35
+grep 'OK (1 test)' /tmp/internet.log

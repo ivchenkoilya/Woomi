@@ -206,13 +206,13 @@ fun Screens(a: MainActivity, m: Model) {
     val s by state.collectAsStateWithLifecycle()
     val theme = v.num("theme")
     val dark = theme == 2 || theme == 3 || (theme == 0 && isSystemInDarkTheme())
-    val bg = if (theme == 3) Color.Black else if (dark) Color(0xFF211D1B) else Color(0xFFFFD1B7)
+    val bg = if (theme == 3) Color.Black else if (dark) Color(0xFF110F20) else Color(0xFFFFF1E9)
     val color = if (dark) Paper else Ink
     val colors =
         if (dark)
             darkColorScheme(
                 background = bg,
-                surface = Color(0xFF332C28),
+                surface = Color(0xFF221F36),
                 onBackground = color,
                 onSurface = color,
                 primary = Color(0xFFFF9966),
@@ -221,7 +221,7 @@ fun Screens(a: MainActivity, m: Model) {
         else
             lightColorScheme(
                 background = bg,
-                surface = Color(0xFFFFF5EB),
+                surface = Color(0xFFFFFBF7),
                 onBackground = color,
                 onSurface = color,
                 primary = Color(0xFFAE390E),
@@ -264,11 +264,7 @@ fun Screens(a: MainActivity, m: Model) {
         MaterialTheme(colorScheme = colors) {
             Box(
                 Modifier.fillMaxSize()
-                    .background(
-                        if (dark) Brush.verticalGradient(listOf(bg, bg))
-                        else
-                            Brush.verticalGradient(listOf(Color(0xFFFFE6D0), bg, Color(0xFFFFBC92)))
-                    )
+                    .background(bg)
                     .safeDrawingPadding()
                     .imePadding()
             ) {
@@ -299,8 +295,10 @@ fun Confirm(s: Live) {
     val what = m.confirm
     val text =
         when (what) {
-            "consent" ->
-                t(
+            "consent" -> if (v.selected()?.shared == true)
+                t("WOOMI получит адреса из открытых списков GitHub и Shadowmere. Через выбранный узел пойдёт трафик приложений. Владелец узла может записывать твой IP и видеть незашифрованные данные. Используй только для тестов. DNS и проверка связи через Cloudflare и Google. Внешний IP через ipify по желанию.",
+                  "WOOMI gets public relays from GitHub and Shadowmere. Operators may log your IP and see unencrypted app traffic. Use for testing only. DNS and connectivity checks use Cloudflare and Google. IP checks via ipify are optional.")
+                else t(
                     "WOOMI направит выбранный трафик через твой сервер WireGuard. В режиме «Все» это весь интернет-трафик, кроме явных исключений. Для проверки через VPN отправляем HTTPS-запросы Google или Cloudflare. Проверку IP через ipify можно включить отдельно. VPNBook сохраняет исходный IP и время подключения до недели. Не используй тестовые узлы для конфиденциальных данных.",
                     "WOOMI routes selected traffic through your WireGuard provider. All mode routes internet traffic except explicit exclusions. Checks use Google or Cloudflare HTTPS over the VPN. Optional IP checks use ipify. VPNBook retains your IP and connection time for up to a week. Avoid sensitive data on test nodes.",
                 )
@@ -337,7 +335,7 @@ fun Confirm(s: Live) {
                 when (what) {
                     "off" -> if (s.phase.busy()) a.command("stop")
                     "consent" -> {
-                        v.put("disclosure", true)
+                        v.put(v.consent(), true)
                         a.connect()
                     }
                     "remove" -> if (!s.phase.busy()) v.delete(m.selectedForDelete)
@@ -364,122 +362,114 @@ fun Confirm(s: Live) {
 }
 
 @Composable
+@Composable
 fun Home(s: Live, rev: Int) {
     val a = LocalHost.current
     val m = a.vm
     val v = m.v
     val p = v.selected()
     val active = s.phase.busy()
-    val on = s.phase == Phase.ONLINE
+    val on = s.phase==Phase.ONLINE
+    val waiting = s.phase in listOf(Phase.STARTING,Phase.CHECKING,Phase.LOST,Phase.WAITING)
+    val star = if(fg==Ink) Color(0xFF7646C2) else Color(0xFFBFABFF)
+    val tint = when { on->star; s.phase==Phase.FAILED->Color(0xFFEC593A);else-> accent }
+    val shape=rounded(26)
+    val cap=LocalView.current
+    val sounds=LocalSounds.current
     var tick by remember { mutableLongStateOf(0L) }
     LaunchedEffect(s.resumeAt) {
-        while (s.resumeAt > 0) {
-            tick = System.currentTimeMillis()
-            delay(1000)
+        while (s.resumeAt>0) {tick=System.currentTimeMillis();delay(1000)}
+    }
+    val sub = when(s.phase) {
+        Phase.ONLINE -> elapsed((SystemClock.elapsedRealtime()-s.since).coerceAtLeast(0)/1000)+
+            "    ↓ "+bytes(s.down)+"/s    ↑ "+bytes(s.up)+"/s"
+        Phase.STARTING -> if(p?.shared==true)t("Подбираю два доступных узла","Finding two available relays") else t("Открываю туннель","Starting tunnel")
+        Phase.OFF -> t("Поверни Вуми или потяни за шнурки","Spin Woomi or tug the drawstrings")
+        Phase.PAUSED -> elapsed(((s.resumeAt-tick)/1000).coerceIn(0,3600))
+        Phase.FAILED -> when(s.reason){
+            "permission","revoked"->t("Проверь разрешение VPN в Android","Check Android VPN permission")
+            "pool"->t("Нет ответа. Попробуй другую сеть или свой сервер","Try another network or your own server")
+            "network"->t("Проверь настройки сети","Check your network settings")
+            else->t("Проверь профиль и сеть","Check your profile and network")
         }
+        Phase.WAITING -> t("Жду подходящую сеть","Waiting for a network")
+        Phase.LIMITED -> t("Только маршруты профиля","Profile routes only")
+        Phase.LOST -> t("Проверяю связь повторно","Checking again")
+        else -> t("Проверяю интернет через VPN","Checking internet via VPN")
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compact = maxHeight < 660.dp
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 22.dp).padding(top = 8.dp, bottom = 10.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        val compact = maxHeight<690.dp || LocalDensity.current.fontScale>1.17f
+        Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally){
+            Row(Modifier.fillMaxWidth().padding(20.dp,if(compact)4.dp else 10.dp),verticalAlignment=Alignment.CenterVertically){
                 Logo()
+                Spacer(Modifier.width(6.dp))
+                Text("VPN",color=accent,fontSize=10.sp,fontWeight=FontWeight.Bold,
+                    modifier=Modifier.background(accent.copy(.11f),rounded(7)).padding(6.dp,3.dp))
                 Spacer(Modifier.weight(1f))
-                CircleIcon(Icons.Rounded.PersonOutline, t("Профиль", "Profile")) {
-                    m.show(Page.PROFILE)
-                }
-                Spacer(Modifier.width(9.dp))
-                CircleIcon(Icons.Rounded.Tune, t("Настройки", "Settings")) { m.show(Page.SETTINGS) }
-            }
-            Spacer(Modifier.height(if (compact) 8.dp else 22.dp))
-            Text(
-                s.phase.label(v.ru),
-                fontFamily = Heavy,
-                fontWeight = FontWeight.Black,
-                fontSize = if (compact) 32.sp else 39.sp,
-                lineHeight = 43.sp,
-                letterSpacing = (-1.5).sp,
-                color = fg,
-                maxLines = 2,
-            )
-            val sub =
-                when (s.phase) {
-                    Phase.ONLINE ->
-                        elapsed((SystemClock.elapsedRealtime() - s.since).coerceAtLeast(0) / 1000) +
-                            "   ·   ↓ " +
-                            bytes(s.down) +
-                            "/s   ↑ " +
-                            bytes(s.up) +
-                            "/s"
-                    Phase.OFF ->
-                        if (p == null)
-                            t(
-                                "Выбери сервер для первого подключения",
-                                "Choose a server to get started",
-                            )
-                        else t("Потяни за шнурки, чтобы подключиться", "Pull the cords to connect")
-                    Phase.PAUSED -> elapsed(((s.resumeAt - tick) / 1000).coerceIn(0, 3600))
-                    Phase.FAILED ->
-                        when (s.reason) {
-                            "permission",
-                            "revoked" ->
-                                t(
-                                    "Проверь разрешение VPN в Android",
-                                    "Check VPN permission in Android",
-                                )
-                            "timeout" -> t("Сервер не ответил", "Server timed out")
-                            else ->
-                                t("Проверь профиль и настройки", "Check the profile and settings")
-                        }
-                    Phase.WAITING -> t("Ожидаем подходящую сеть", "Waiting for an eligible network")
-                    Phase.LIMITED -> t("Только маршруты профиля", "Profile routes only")
-                    Phase.LOST ->
-                        t("Связь не подтверждена · повторяем", "No confirmation · retrying")
-                    else -> t("Ждём ответа сервера…", "Waiting for the server…")
-                }
-            Text(sub, color = soft, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2)
-            Pet(s, Modifier.fillMaxWidth().weight(1f), { m.show(Page.DATA) }) { a.toggle() }
-            Row(
-                Modifier.fillMaxWidth()
-                    .clip(rounded(23))
-                    .background(panel.copy(.79f))
-                    .clickable { m.show(Page.NODES) }
-                    .padding(15.dp, 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Public, null, tint = fg, modifier = Modifier.size(26.dp))
+                CircleIcon(Icons.Rounded.PersonOutline,t("Профиль","Profile")){m.show(Page.PROFILE)}
                 Spacer(Modifier.width(10.dp))
-                Text(
-                    p?.title(v) ?: t("Выбрать сервер", "Choose server"),
-                    Modifier.weight(1f),
-                    fontFamily = Heavy,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                s.time?.takeIf { on }?.let { Text("$it ms", color = soft, fontSize = 13.sp) }
-                Icon(Icons.Rounded.ChevronRight, null, tint = fg)
+                CircleIcon(Icons.Rounded.Tune,t("Настройки","Settings")){m.show(Page.SETTINGS)}
             }
-            Spacer(Modifier.height(12.dp))
-            Action(
-                when {
-                    s.phase == Phase.PAUSED -> t("Продолжить", "Resume")
-                    active -> t("Отключить", "Disconnect")
-                    else -> t("Подключить", "Connect")
-                }
-            ) {
-                a.toggle()
+            Spacer(Modifier.height(if(compact)0.dp else 10.dp))
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                if(waiting) CircularProgressIndicator(Modifier.size(18.dp),color=tint,strokeWidth=2.dp)
+                else Icon(if(on)Icons.Rounded.Lock else Icons.Rounded.LockOpen,null,tint=tint,modifier=Modifier.size(21.dp))
+                Text(s.phase.label(v.ru),fontFamily=Heavy,color=fg,fontWeight=FontWeight.Black,
+                    fontSize=if(compact)23.sp else 29.sp,letterSpacing=(-.85).sp,lineHeight=34.sp)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TextButton(onClick = { m.show(Page.APPS) }) {
-                    Icon(Icons.Rounded.Apps, null, Modifier.size(19.dp), tint = fg)
-                    Text(t(" Приложения", " Apps"), color = fg)
+            Text(sub,color=soft,fontSize=13.sp,lineHeight=17.sp,textAlign=TextAlign.Center,maxLines=2,
+                modifier=Modifier.padding(16.dp,4.dp))
+            Pet(s,Modifier.fillMaxWidth().weight(1f),{m.show(Page.DATA)}){a.toggle()}
+            Column(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                Row(Modifier.fillMaxWidth().clip(shape).background(panel).border(1.dp,star.copy(.19f),shape)
+                    .clickable{m.show(Page.NODES)}.padding(14.dp,if(compact)9.dp else 13.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    Box(Modifier.size(44.dp).background(star.copy(.17f),CircleShape),contentAlignment=Alignment.Center){
+                        Icon(if(p?.shared==true)Icons.Rounded.Bolt else Icons.Rounded.Public,null,tint=star,modifier=Modifier.size(26.dp))
+                    }
+                    Column(Modifier.weight(1f)){
+                        Text(if(s.relay.isNotBlank())v.poolName(s.reason.toIntOrNull()?:0) else p?.title(v)?:t("Выбрать сервер","Select server"),
+                            fontFamily=Heavy,color=fg,fontWeight=FontWeight.Black,fontSize=18.sp,lineHeight=22.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(when{
+                            s.relay.isNotBlank()->s.relay+"  ·  Shadowsocks"
+                            p?.shared==true->t("Бесплатно  ·  Без регистрации","Free  ·  No account")
+                            else->"WireGuard"
+                        },fontSize=12.sp,lineHeight=17.sp,color=soft,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
+                    if(on && s.time!=null)Text("${s.time} ms",fontSize=12.sp,color=tint)
+                    Icon(Icons.Rounded.ChevronRight,null,tint=soft)
                 }
-                TextButton(onClick = { m.show(Page.DATA) }) {
-                    Icon(Icons.Rounded.Insights, null, Modifier.size(19.dp), tint = fg)
-                    Text(t(" Статистика", " Statistics"), color = fg)
+                Spacer(Modifier.height(if(compact)10.dp else 15.dp))
+                val colors=if(on)listOf(Color(0xFFAF99FF),Color(0xFF93B3FF)) else listOf(Color(0xFFFF9A55),Color(0xFFFF663D))
+                Row(Modifier.fillMaxWidth().height(if(compact)55.dp else 65.dp)
+                        .shadow(10.dp,shape,ambientColor=colors[0],spotColor=colors[1]).clip(shape)
+                        .background(Brush.linearGradient(colors))
+                        .border(1.dp,Color.White.copy(.34f),shape)
+                        .clickable {
+                            if(v.yes("haptic",true))cap.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            sounds.play(0);a.toggle()
+                        },
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp,Alignment.CenterHorizontally)){
+                    Icon(Icons.Rounded.PowerSettingsNew,null,tint=Ink,modifier=Modifier.size(25.dp))
+                    Text(when {
+                        s.phase==Phase.PAUSED ->t("Продолжить","Resume")
+                        waiting -> t("Остановить","Stop")
+                        active ->t("Отключить","Disconnect")
+                        s.phase==Phase.FAILED -> t("Повторить","Try again")
+                        else -> t("Подключить","Connect")
+                    },color=Ink,fontFamily=Heavy,fontWeight=FontWeight.Black,fontSize=20.sp)
+                }
+                Row(Modifier.fillMaxWidth().padding(vertical=if(compact)1.dp else 7.dp),
+                    horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){
+                    TextButton(onClick={m.show(Page.APPS)},contentPadding=PaddingValues(3.dp)){
+                        Icon(Icons.Rounded.Apps,null,Modifier.size(19.dp),tint=star)
+                        Text(t("  Приложения","  Apps"),color=fg,fontSize=13.sp)
+                    }
+                    Box(Modifier.size(1.dp,18.dp).background(fg.copy(.15f)))
+                    TextButton(onClick={m.show(Page.DATA)},contentPadding=PaddingValues(3.dp)){
+                        Icon(Icons.Rounded.Insights,null,Modifier.size(20.dp),tint=star)
+                        Text(t("  Статистика","  Statistics"),color=fg,fontSize=13.sp)
+                    }
                 }
             }
         }
