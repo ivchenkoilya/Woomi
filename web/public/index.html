@@ -3,6 +3,16 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c091b"><meta name="robots" content="noindex,nofollow">
 <title>WOOMI VPN · ALIVE EDITION</title>
+<meta name="description" content="Вуми реагирует на касания и показывает, когда соединение проверено. Посмотри новую 3D-анимацию и скачай тестовую версию WOOMI для Android.">
+<meta property="og:title" content="WOOMI VPN · ALIVE EDITION">
+<meta property="og:type" content="website">
+<meta property="og:description" content="Вуми реагирует на касания и показывает, когда соединение проверено. Посмотри новую 3D-анимацию и скачай тестовую версию WOOMI для Android.">
+<meta property="og:image" content="https://woomi-aura.vercel.app/share.png">
+<meta property="og:image:alt" content="Стартовый и главный экраны WOOMI VPN на Android">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+
 <link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/aura.css"><script defer src="/aura.js"></script>
 <script type="module" src="/pet.js"></script></head>
 <body>
@@ -20,8 +30,14 @@
 <p class="whisper" id="whisper">Уже есть подписка? <a href="#how">Добавь её в приложение</a></p>
 </div>
 <div class="checkout"><article id="plans">
-<div class="row"><div class="kicker">WOOMI ID</div><div class="badge">Вход без пароля</div></div>
-<form id="login">
+<div class="row"><div class="kicker">WOOMI ID</div><div class="badge" id="availability">Android 11+</div></div>
+<section id="start">
+<h2>Познакомься с Вуми</h2>
+<p class="muted">Вуми моргает, тянет шнурки и радуется, когда туннель прошёл проверку. Коснись его и посмотри, как он ответит.</p>
+<a class="install" href="https://github.com/ivchenkoilya/Woomi/releases/download/v0.5.0-alive/WOOMI-VPN-0.5.0.apk"><span>Скачать для Android</span><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
+<p class="small">Тестовая версия 0.5.0 · <a href="/alive.html">Видео и скриншоты ↗︎</a></p>
+</section>
+<form id="login" hidden>
 <h2 id="welcome">Добро пожаловать</h2>
 <p class="muted" id="prompt">Один аккаунт для сайта и приложения</p>
 <label id="emailLabel">Электронная почта<input id="email" disabled autocomplete="email" type="email" placeholder="name@example.com" required maxlength="254"></label>
@@ -50,14 +66,14 @@
 <div class="screens"><img loading="lazy" src="/guide/04-night.webp" width="550" height="1188" alt="Главный экран. Карточка выбора сервера расположена над кнопкой Подключить"><img loading="lazy" src="/guide/02-servers.webp" width="550" height="1188" alt="Серверы. Каталог WOOMI, импорт подписки и профиля WireGuard"></div>
 <div>
 <ol id="own">
-<li><b>Открой список серверов</b>На главном экране нажми карточку над оранжевой кнопкой. При первом запуске там написано «Выбрать сервер». Также можно открыть «Настройки» → «Серверы».</li>
+<li><b>Открой список серверов</b>На стартовом экране введи email для локального профиля или нажми «Продолжить без почты». На главном экране нажми карточку «Автовыбор». Также можно открыть «Настройки» → «Серверы».</li>
 <li><b>Вставь ссылку или ключ</b>Скопируй у провайдера HTTPS-ссылку на подписку. В WOOMI нажми «Добавить подписку» → «Вставить» → «Добавить». Если у тебя ключ одного сервера, вставь его в то же поле.</li>
 <li><b>Проверь отклик и выбери сервер</b>Нажми «Проверить список». Чтобы подключиться, нажми на название сервера. Кнопка «Пинг» только измеряет задержку.</li>
 <li><b>Разреши подключение</b>В окне «Как работает VPN» прочти условия и нажми «Согласен», затем подтверди запрос Android. Дождись статуса «VPN подключён» и таймера.</li>
 </ol>
 <ol id="free" hidden>
 <li><b>Открой WOOMI 0.5</b>Проверь, что обычный интернет работает. Для этого теста регистрация и ключ не нужны.</li>
-<li><b>Открой сторонние публичные узлы</b>Они доступны в разделе «Серверы» для тестов. Оператор может видеть незашифрованный трафик. Не вводи личные данные.</li>
+<li><b>Открой сторонние публичные узлы</b>На чистой установке нажми «Подключить». В списке серверов этот режим называется «Сторонние публичные узлы». Оператор может видеть незашифрованный трафик. Не вводи личные данные.</li>
 <li><b>Подтверди разрешения</b>Ознакомься с предупреждением и нажми «Согласен». Разреши Android создать VPN. Открытые узлы принадлежат третьим лицам и могут вести журналы. Не используй их для личных данных.</li>
 <li><b>Дождись проверки</b>Статус «VPN подключён» появится после успешного запроса через туннель. Если узлы не ответили, <a href="#trouble">посмотри подсказки</a>.</li>
 </ol>

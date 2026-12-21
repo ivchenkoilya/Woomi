@@ -62,14 +62,28 @@ void main(){
  vec3 c=dye.rgb*light;
  if (dye.a==1. || dye.a==2.){
     // Weave and velvet are anchored in model space. Mipmaps filter the twist at oblique angles.
-    vec2 weave=local.xy+local.z*vec2(.31,.43);
-    vec3 nap=texture(fibres,weave*(dye.a==2.?.88:1.55)).rgb;
-    float yarn=dye.a==2.?nap.g:nap.r;
-    c*=(.73+.54*yarn);
-    c+=dye.rgb*(nap.b-.5)*.11+vec3(.14,.099,.085)*pow(shine,8.);
-    if(dye.a==2.)c+=vec3(.16,.105,.092)*nap.g*nap.g;
-    c+=vec3(.31,.18,.12)*edge*(.5+lit);
-    if(dye.a==2.) c*=.69;
+    bool fleece=dye.a==1.;
+    vec2 uv=local.xy+local.z*vec2(.19,.225);
+    vec2 uv2=local.zy+local.x*vec2(.23,.094);
+    float fiber=texture(fibres,uv*(fleece?.56:.42)).r;
+    float side=texture(fibres,uv2*(fleece?.67:.59)).r;
+    float height=mix(fiber,side,smoothstep(.54,.96,abs(N.x)));
+    float ridges=(height-.5)*1.12;
+    vec3 nap=normalize(N-vec3(dFdx(height),dFdy(height),0.)*.83);
+    float scatter=pow(max(0.,1.-abs(dot(nap,eye))),2.);
+    float sheen=pow(max(0.,dot(nap,normalize(vec3(-.19,.9,.64)))),4.);
+    float bounce=.5+.5*dot(nap,L);
+    c*=.86+.19*bounce+.75*ridges;
+    c+=dye.rgb*.12*sheen;
+    c+=mix(vec3(.35,.145,.057),vec3(.58,.42,.93),smoothstep(-.66,.94,N.x))*scatter*(.36+.65*lit);
+    c+=vec3(.13,.11,.12)*smoothstep(.32,.9,lit)*(.21+height*.56);
+    if(!fleece){
+       c*=.61;
+       c+=vec3(.17,.107,.15)*smoothstep(.5,.86,height)*(.34+lit);
+    }else{
+       c=mix(c,vec3(1.,.56,.24),.21*sheen);
+       c+=vec3(.015,.03,.08)*max(0.,N.x);
+    }
  }
  if(dye.a==7.){
     float r=length(local.xy);
@@ -79,7 +93,12 @@ void main(){
     c=mix(c,mix(vec3(1.,.72,.31),vec3(.84,.9,1.),mood),glint);
     c+=vec3(.67,.4,.19)*exp(-r*4.);
  }
- if(dye.a==3.) c=dye.rgb*(.78+.22*lit)+vec3(.19,.135,.12)*pow(shine,24.)+edge*.12;
+ if(dye.a==3.){
+    float d=length(local.xy);
+    float rays=sin(atan(local.y,local.x)*34.+4.*d);
+    c=mix(dye.rgb,vec3(.38,.183,.081)*(.92+.18*rays),smoothstep(.54,.8,d)*(1.-smoothstep(.81,.98,d)));
+    c+=vec3(.193,.135,.24)*smoothstep(.04,.68,local.y)+.29*pow(shine,19.)+.12*edge;
+ }
  if(dye.a==5.) c=dye.rgb*(.54+.52*lit)+vec3(1.,.86,.64)*(.83*pow(shine,20.)+.36*edge);
  if(dye.a==6.) c+=.16*pow(shine,6.);
  if(dye.a==4.) c=dye.rgb;

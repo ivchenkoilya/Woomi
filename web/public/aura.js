@@ -29,7 +29,7 @@ document.querySelector('[href="#trouble"]').onclick=()=>setTimeout(trouble,0)
 trouble()
 const login=$('#login'),mail=$('#email'),code=$('#otp'),alertBox=$('#alert')
 let mailReady=false,pending=false,sent=false,user=null,until=Number(localStorage.getItem('retry')||0)
-const messages={smtp_off:'Отправка кодов пока отключена. VPN со своим профилем доступен без входа.',limited:'Слишком много попыток. Попробуй позже.',invalid:'Проверь адрес или запроси новый код.',session:'Войди заново.'}
+const messages={smtp_off:'В приложении доступен локальный профиль. Вход на сайте откроется после подключения почты.',limited:'Слишком много попыток. Попробуй позже.',invalid:'Проверь адрес или запроси новый код.',session:'Войди заново.'}
 async function api(op,fields={}){
   const r=await fetch('/api/id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...fields})})
   const value=await r.json().catch(()=>{throw Error('Сервис пока недоступен. Попробуй позже.')})
@@ -56,7 +56,7 @@ function step(active){
   if(active)code.focus()
 }
 function profile(p){
-  user=p;login.hidden=!!p;$('#account').hidden=!p
+  user=p;login.hidden=!!p||!mailReady;$('#start').hidden=!!p||mailReady;$('#account').hidden=!p
   if(!p){step(false);if(!mailReady)alertBox.textContent=messages.smtp_off;mail.value='';$('#history').replaceChildren();$('#user').textContent='';return}
   $('#user').textContent=p.email
   $('#membership').textContent='WOOMI '+p.plan+' · '+({active:'активен',free:'бесплатный',expired:'истёк',revoked:'отозван'}[p.status]||p.status)+(p.expires?' · '+p.expires.slice(0,10):'')
@@ -102,6 +102,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!sent)act
 act('profile')
 api('catalog').then(c=>{
   mailReady=c.ready===true
+  $('#start').hidden=mailReady||!!user
+  $('#availability').textContent=mailReady?'Вход без пароля':'ALIVE EDITION'
+  login.hidden=!mailReady||!!user
   mail.disabled=!mailReady||sent
   retry()
   if(!mailReady&&!user)alertBox.textContent=messages.smtp_off

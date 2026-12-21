@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Вуми в движении · WOOMI VPN</title>
+<meta name="description" content="Знакомься с Вуми. Посмотри, как он затягивает капюшон и радуется подключению. Видео и снимки с Android в новой галерее WOOMI.">
+<meta property="og:title" content="Вуми в движении · WOOMI VPN">
+<meta property="og:type" content="website">
+<meta property="og:description" content="Знакомься с Вуми. Посмотри, как он затягивает капюшон и радуется подключению. Видео и снимки с Android в новой галерее WOOMI.">
+<meta property="og:image" content="https://woomi-aura.vercel.app/share.png">
+<meta property="og:image:alt" content="Стартовый и главный экраны WOOMI VPN на Android">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+
+<meta name="theme-color" content="#0d0b16">
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/aura.css">
+<link rel="stylesheet" href="/gallery.css">
+<script defer src="/gallery.js"></script>
+</head>
+<body class="gallery">
+<header>
+  <a href="/" class="logo" aria-label="На главную WOOMI">W<span></span><span></span>MI<b>VPN</b></a>
+  <nav><a href="/#how">Инструкция</a><a class="capsule" href="https://github.com/ivchenkoilya/Woomi/releases/download/v0.5.0-alive/WOOMI-VPN-0.5.0.apk"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Скачать APK</a></nav>
+</header>
+<main>
+  <section class="movie">
+    <div class="story">
+      <div class="kicker">WOOMI VPN &nbsp; / &nbsp; ALIVE EDITION</div>
+      <h1>Вуми<br><em>в движении</em></h1>
+      <p>Пока ты выбираешь сервер, Вуми оглядывается и машет лапой. В начале подключения он затягивает капюшон. Когда проверка пройдена, Вуми показывает знак победы.</p>
+      <a class="browse" href="#screens">Экраны приложения <span aria-hidden="true">↓</span></a>
+    </div>
+    <figure>
+      <video controls playsinline muted loop poster="/alive-poster.webp" preload="metadata" width="600" height="720" aria-label="Анимация Вуми из 3D-движка WOOMI" src="/alive.mp4"></video>
+      <figcaption>3D-сцена приложения &nbsp; · &nbsp; 14 секунд &nbsp; · &nbsp; <a href="/alive.mp4" download>Скачать видео</a></figcaption>
+    </figure>
+  </section>
+  <section id="screens">
+    <div class="kicker">ANDROID &nbsp; / &nbsp; 0.5.0</div>
+    <div class="row">
+      <h2>Внутри <em>WOOMI</em></h2>
+      <div id="actions" hidden>
+        <button aria-label="Предыдущий снимок" aria-controls="rail" disabled><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <button aria-label="Следующий снимок" aria-controls="rail"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+    </div>
+    <div class="rail" id="rail" tabindex="0" aria-label="Снимки с Android. Листай в сторону и нажми на экран для увеличения">
+      <a href="/guide/00-welcome.webp"><img alt="Локальный вход по адресу почты или продолжение без почты" src="/guide/00-welcome.webp">Знакомство</a>
+      <a href="/guide/04-night.webp"><img alt="Главный экран с Вуми" src="/guide/04-night.webp">Главный экран</a>
+      <a href="/guide/08-verified.webp"><img alt="Проверенное подключение WireGuard в инструментальном тесте Android" src="/guide/08-verified.webp">После проверки VPN</a>
+      <a href="/guide/05-idle.webp"><img alt="Вуми машет лапой после касания" src="/guide/05-idle.webp">Ответ на касание</a>
+      <a href="/guide/02-servers.webp"><img alt="Автовыбор и добавление сервера" src="/guide/02-servers.webp">Серверы</a>
+      <a href="/guide/03-settings.webp"><img loading="lazy" alt="Настройки Android-приложения" src="/guide/03-settings.webp">Настройки</a>
+      <a href="/guide/06-statistics.webp"><img loading="lazy" alt="Статистика перед первым подключением" src="/guide/06-statistics.webp">Статистика</a>
+    </div>
+    <p>Снимки с эмулятора Android 15. Бирюзовый экран снят во время проверки на временном сервере WireGuard в англоязычной тестовой сборке. Коснись снимка для увеличения.</p>
+  </section>
+</main>
+<footer><a href="/">← WOOMI VPN</a><a href="/#faq">Помощь</a><a href="https://github.com/ivchenkoilya/Woomi">GitHub ↗</a></footer>
+</body>
+</html>

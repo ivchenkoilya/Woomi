@@ -38,7 +38,7 @@ article{border-radius:28px;width:100%}.faq{margin:22px 3px 65px}.faq h2{font-siz
 .sky{background:radial-gradient(ellipse at 86% 30%,#5f2c9038,transparent 42%),radial-gradient(ellipse at 15% 50%,#60315428,transparent 36%)}
 .still .sky i,.still .scene i,.still .ring{animation-play-state:paused}
 .scene{position:relative;margin:0 auto;width:min(100%,448px);aspect-ratio:1/1.055;isolation:isolate;background:radial-gradient(closest-side,#89417f85,#7f3b982e 80%,transparent)}
-.pet{position:absolute;width:92%;inset:1% 4%;padding:0;touch-action:pan-y;cursor:grab;z-index:2;border-radius:44%;background:center /contain no-repeat url('/woomi.webp');mask-image:radial-gradient(ellipse 52% 50%,#000 85%,transparent)}
+.pet{position:absolute;width:92%;inset:1% 4%;padding:0;touch-action:pan-y;cursor:pointer;z-index:2;border-radius:44%;background:center /contain no-repeat url('/alive-poster.webp');mask-image:radial-gradient(ellipse 52% 50%,#000 85%,transparent)}
 .pet:has(.ready){background:none;mask-image:none}
 .pet canvas{display:block;width:100%;height:auto;opacity:0}
 .pet .ready{opacity:1}.pet:active{cursor:grabbing;transform:none}
@@ -127,3 +127,12 @@ input:focus{outline:2px solid #9874f5}
 .legal p{color:#cac4db;margin-top:18px}
 .legal a{color:var(--peach)}
 @media(max-width:730px){.hero{padding-top:25px}.scene{width:min(61vw,260px)}#plans{padding:22px}.checkout{width:100%}.whisper{display:none}footer{flex-wrap:wrap}}
+
+#plans .install{display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:22px;padding:19px 22px;font:900 19px W,sans-serif;color:#181021;background:linear-gradient(100deg,#ffbd89,#ff7740);box-shadow:0 9px 36px #f665241f;transition:transform .25s}
+#plans .install:hover{transform:translateY(-2px);background:linear-gradient(100deg,#ffce96,#ff8859)}
+#start .small{color:#bcb2d4}
+#login[hidden],#start[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){#plans .install:hover{transform:none}}
+.legal{overflow-wrap:anywhere}
+.legal h1{font-size:clamp(20px,6.95vw,46px);line-height:1.16;margin-bottom:25px}
+@media(max-width:480px){.legal{padding:34px 6px}.legal p{font-size:15px;line-height:1.63}}

@@ -21,7 +21,7 @@ shaders = section(src, 'const char* vert=', 'const char* flat=')
 unit = section(src,'#include <algorithm>', 'const char* vert=')
 unit += section(src,'struct Vertex{', '  skin=(int)idx.size();').replace('GLuint','unsigned')
 unit += """
-  short descriptor[]={(short)m,(short)n,(short)tufts,(short)round(len*16000)};
+  short descriptor[]={(short)m,(short)n,(short)min(tufts,27000),(short)round(len*16000)};
   fwrite(descriptor,sizeof(descriptor),1,stdout);
   for(auto a:vv){
     for(auto c:{a.p.x,a.p.y,a.p.z,a.n.x,a.n.y,a.n.z,a.tone,a.delta.x,a.delta.y,a.delta.z}){
@@ -31,7 +31,7 @@ unit += """
  }
 };
 """
-unit += section(src,'Vertex ball(', 'void yarnMap()')
+unit += section(src,'Vertex ball(', 'bool highResFleece(')
 unit += section(rig,'Vertex hoodPoint', ' GLint path;') + ' Studio(){\n'
 unit += section(rig, '  orb.surface', ' void draw(')
 unit += """

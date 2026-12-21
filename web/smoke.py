@@ -17,6 +17,12 @@ for i in range(40):
     except OSError:
         time.sleep(.1)
 Path('screens').mkdir(exist_ok=True)
+def until(page, expression):
+    for _ in range(150):
+        if page.evaluate(expression):
+            return
+        page.wait_for_timeout(100)
+    raise AssertionError(expression)
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'),headless=True,args=['--enable-unsafe-swiftshader','--use-angle=swiftshader','--enable-webgl'])
     for width,height in [(1380,925),(393,852)]:
@@ -44,7 +50,11 @@ with sync_playwright() as p:
         snap('hood')
         page.locator('#pause').click()
         assert page.locator('#pause').get_attribute('aria-pressed')=='true'
-        assert page.locator('#email').is_visible()
+        if page.locator('#start').is_visible():
+            assert page.locator('#email').is_hidden()
+            assert page.locator('.install').get_attribute('href').endswith('WOOMI-VPN-0.5.0.apk')
+        else:
+            assert page.locator('#email').is_enabled()
         assert not page.locator('#account').is_visible()
         assert page.locator('a[href="/terms.html"]').first.get_attribute('href')=='/terms.html'
         page.locator('[data-path="free"]').click()
@@ -61,6 +71,21 @@ with sync_playwright() as p:
         page.goto(origin)
         page.locator('canvas.ready').wait_for(timeout=35000)
         assert page.locator('#pause').get_attribute('aria-pressed')=='true'
+        page.goto(origin+'/alive.html')
+        assert page.locator('video').evaluate('v=>v.paused && v.controls')
+        assert page.evaluate('document.documentElement.scrollWidth')<=width
+        assert page.locator('.rail img').count()>=5
+        page.locator('.rail img').evaluate_all('imgs=>Promise.all(imgs.map(img=>{img.loading="eager";return img.decode()}))')
+        page.locator('.rail').scroll_into_view_if_needed()
+        snap('gallery')
+        page.get_by_role('button',name='Следующий снимок').click()
+        until(page, "document.querySelector('.rail').scrollLeft>10")
+        page.get_by_role('button',name='Предыдущий снимок').click()
+        until(page, "document.querySelector('.rail').scrollLeft<=2")
+        page.emulate_media(reduced_motion="no-preference")
+        page.reload()
+        until(page, "document.querySelector('video').currentTime>0")
+        assert not errors,errors
         page.close()
     browser.close()
 server.terminate()

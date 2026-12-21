@@ -1,0 +1,36 @@
+.gallery{background:radial-gradient(ellipse at 72% 18%,#30174c63,transparent 36%),var(--bg)}
+.movie{display:grid;grid-template-columns:1fr 1fr;gap:4%;align-items:center;padding:44px 0 48px}
+.gallery h1,.gallery h2{font-family:W,system-ui;letter-spacing:-.043em;line-height:1.04;margin:20px 0}
+.gallery h1{font-size:clamp(45px,6.7vw,83px)}
+.gallery h2{font-size:clamp(33px,5.5vw,57px)}
+.gallery p{color:#cdc6e0;font-size:16px;line-height:1.6;max-width:430px}
+.movie figure{margin:0;position:relative;text-align:center}
+.movie video{display:block;background:#0d0b16;width:100%;max-width:480px;height:auto;aspect-ratio:5/6;border-radius:34px;margin:auto}
+.movie figcaption{margin-top:14px;color:var(--muted);font-size:13px}
+.movie a{color:var(--peach)}
+.browse{display:inline-flex;align-items:center;gap:13px;font-weight:700;padding:16px 0;margin-top:16px}
+.browse span{display:grid;place-items:center;border:1px solid #ffb77d44;width:36px;height:36px;border-radius:50%}
+#screens{border-top:1px solid var(--line);padding:52px 0 60px}
+#screens p{font-size:13px;max-width:none;margin:16px 0}
+.rail{display:flex;gap:22px;scroll-snap-type:x mandatory;overflow-x:auto;padding:10px 2px 22px;scrollbar-color:#695193 #231b36;scrollbar-width:thin}
+.rail a{flex:0 0 min(72vw,272px);scroll-snap-align:start;font:900 17px W;text-align:center}
+.rail img{display:block;width:100%;border-radius:32px;border:1px solid #b7a6ec44;margin:0 auto 15px;aspect-ratio:6/13;background:#110e1d}
+.rail a:hover img{border-color:#ffb77d}
+@media(max-width:730px){
+  .movie{display:flex;flex-direction:column;padding:29px 0 32px;text-align:center}
+  .movie h1{font-size:clamp(30px,9vw,55px);margin:12px 0 13px}
+  .movie h1 br{display:none}
+  .movie h1 em:before{content:' '}
+  .movie p{font-size:14px;margin:auto;padding:0 12px}
+  .browse{display:none}
+  .movie figure{margin-top:20px;width:min(100%,400px)}
+  .movie figcaption{font-size:12px}
+  #screens{padding:30px 0 27px}
+}
+#actions:not([hidden]){display:flex;gap:8px}
+#actions button{width:44px;height:44px;border-radius:50%;border:1px solid #bfa9ef4f;background:#ffffff09}
+#actions button:hover:enabled{color:var(--peach);border-color:var(--peach)}
+#actions button:disabled{cursor:default;opacity:.34}
+#actions svg{pointer-events:none}
+.rail a:focus-visible{outline-offset:-3px;border-radius:30px 30px 12px 12px}
+@media(max-width:420px){#screens h2{font-size:clamp(21px,7.2vw,29px)}#actions:not([hidden]){gap:4px}}
