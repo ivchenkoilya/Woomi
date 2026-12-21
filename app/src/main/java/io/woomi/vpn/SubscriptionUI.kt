@@ -197,8 +197,16 @@ fun Subscriptions(enabled:Boolean) {
             if(expanded){
                 var filter by remember{mutableStateOf("")}
                 var limit by remember{mutableIntStateOf(12)}
-                if(book.keys.size>6)Field(filter,t("Найти сервер","Search servers")){filter=it;limit=12}
-                val filtered=book.keys.filter{it.title.contains(filter,true)}
+                Field(filter,t("Найти сервер","Search servers")){filter=it;limit=12}
+                val fav=v.set("fav")
+                var sort by remember{mutableIntStateOf(0)}
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    listOf(t("Список","All"),"TCP",t("Избранное","Favorites")).forEachIndexed{i,title->
+                        FilterChip(sort==i,{sort=i},{Text(title)})
+                    }
+                }
+                val filtered=book.keys.filter{it.title.contains(filter,true) && (sort!=2 || book.keyId(it) in fav)}
+                    .sortedBy{if(sort==1)pings[it.id]?.takeIf{n->n>0}?:Int.MAX_VALUE else 0}
                 val shown=filtered.take(limit)
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text(t("Пинг TCP","TCP ping"),Modifier.weight(1f),fontWeight=FontWeight.Bold)
@@ -231,6 +239,8 @@ fun Subscriptions(enabled:Boolean) {
                         }
                         TextButton({ping(listOf(r))},enabled=enabled&&idle,contentPadding=PaddingValues(5.dp)){
                             Text(status,fontSize=12.sp,color=if(online || (ms?:-1)>0)accent else soft)}
+                        IconButton({v.put("fav",if(id in fav)fav-id else fav+id)}){
+                            Icon(if(id in fav)Icons.Rounded.Star else Icons.Rounded.StarOutline,t("Избранное","Favorite"),tint=accent)}
                         IconButton({key=r.raw}){Icon(Icons.Rounded.Key,t("Ключ сервера","Server key"),tint=soft)}
                     }
                 }

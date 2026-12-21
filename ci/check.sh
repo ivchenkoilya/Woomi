@@ -46,7 +46,7 @@ sleep 3
 capture 02-servers
 adb shell input keyevent BACK
 sleep 3
-adb shell input tap 962 164
+adb shell input tap 962 220
 sleep 3
 capture 03-settings
 adb shell input keyevent BACK
@@ -54,9 +54,13 @@ sleep 2
 adb shell cmd uimode night yes
 sleep 6
 capture 04-night
-adb shell input swipe 498 814 895 815 350
+adb shell input tap 498 814
 sleep 0.2
-capture 05-turn
+capture 05-idle
+adb shell input keyevent BACK
+adb shell input tap 770 2195
+sleep 3
+capture 06-statistics
 adb uninstall "$pkg"
 adb install -r app/build/outputs/apk/personal/debug/*.apk
 adb install -r app/build/outputs/apk/androidTest/personal/debug/*.apk
@@ -88,3 +92,5 @@ timeout 110 adb shell am instrument -w -e class io.woomi.vpn.LocalTest#kernelPee
 sudo wg show woomi0 transfer | cut -f2-
 adb logcat -d -b crash | tail -35
 grep 'OK (1 test)' /tmp/instrument.log
+timeout 115 adb shell am instrument -w -e class io.woomi.vpn.SwipeTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/swipe.log
+grep 'OK (1 test)' /tmp/swipe.log

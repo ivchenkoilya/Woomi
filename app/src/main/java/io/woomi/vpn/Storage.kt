@@ -154,7 +154,19 @@ class Vault(private val context: Context) {
         version.update{it+1}
     }
 
-    fun config(id: String) = parseWG(open("wg$id"))
+    @Synchronized fun managedKey():com.wireguard.crypto.KeyPair {
+        if(str("device.key").isEmpty()){
+            val pair=com.wireguard.crypto.KeyPair()
+            check(disk.edit().putString("device.key",seal("device.key",pair.privateKey.toBase64())).commit())
+            return pair
+        }
+        return com.wireguard.crypto.KeyPair(com.wireguard.crypto.Key.fromBase64(open("device.key")))
+    }
+    fun validLease(id:String)=str("until-"+id).let{it.isBlank() || java.time.Instant.parse(it).isAfter(java.time.Instant.now())}
+    fun config(id: String):Config {
+        check(validLease(id))
+        return parseWG(open("wg$id"))
+    }
 
     @Synchronized
     fun save(text: String, name: String, replace: String?, expected: String?): String {
@@ -189,7 +201,7 @@ class Vault(private val context: Context) {
         val e =
             disk
                 .edit()
-                .remove("wg$id")
+                .remove("wg$id").remove("until-"+id)
                 .remove("meta$id")
                 .remove("rtt$id")
                 .putStringSet("ids", set("ids") - id)

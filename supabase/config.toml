@@ -1,0 +1,15 @@
+project_id = "woomi"
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+max_frequency = "60s"
+otp_length = 6
+otp_expiry = 300
+[auth.email.template.magic_link]
+subject = "Ваш код входа в WOOMI"
+content_path = "./supabase/templates/otp.html"
+[auth.email.template.confirmation]
+subject = "Ваш код входа в WOOMI"
+content_path = "./supabase/templates/otp.html"
+[functions.woomi-id]
+verify_jwt = false

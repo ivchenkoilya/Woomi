@@ -39,7 +39,7 @@ fun Details(page: Page, s: Live, rev: Int) {
             Page.SETTINGS -> t("Настройки", "Settings")
             Page.APPS -> t("Приложения", "Applications")
             Page.DATA -> t("Статистика", "Statistics")
-            Page.PROFILE -> t("Профиль", "Profile")
+            Page.PROFILE -> "WOOMI ID"
             Page.PRIVACY -> t("Ваши данные", "Your data")
             Page.NETWORK -> t("Подключение", "Connection")
             Page.STYLE -> t("Оформление", "Appearance")
@@ -86,6 +86,9 @@ fun Details(page: Page, s: Live, rev: Int) {
                         Page.ADD -> Add(enabled)
                         Page.DATA -> Data(s)
                         Page.SETTINGS -> {
+                            Section(t("Аккаунт","Account"))
+                            Cell("WOOMI ID",t("Тариф, устройства и входы","Plan, devices and logins"),Icons.Rounded.PersonOutline){m.show(Page.PROFILE)}
+                            Section(t("Подключение","Connection"))
                             Cell(
                                 t("Серверы", "Servers"),
                                 v.selected()?.title(v) ?: "WireGuard",
@@ -131,22 +134,15 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Статистика", "Statistics"), icon = Icons.Rounded.Insights) {
                                 m.show(Page.DATA)
                             }
-                            Info("WOOMI VPN   ·   0.4.0   /   AURA")
+                            Section(t("Поддержка","Support"))
+                            Cell(t("Диагностика","Diagnostics"),s.phase.label(v.ru)+" · "+s.protocol){m.show(Page.DATA)}
+                            Cell(t("Частые вопросы","FAQ")){a.url("$SITE/#faq")}
+                            Cell(t("Обратная связь","Contact support")){a.url("https://github.com/ivchenkoilya/Woomi/issues")}
+                            Cell(t("Код и лицензии","Source and licenses")){a.url("https://github.com/ivchenkoilya/Woomi/blob/main/LICENSES.md")}
+                            Info("WOOMI VPN   ·   0.5.0   /   ALIVE EDITION")
                         }
                         Page.PROFILE -> {
-                            Image(
-                                painterResource(R.drawable.woomi),
-                                "Woomi",
-                                Modifier.size(148.dp)
-                                    .clip(CircleShape)
-                                    .align(Alignment.CenterHorizontally),
-                            )
-                            Text(
-                                "WOOMI",
-                                Modifier.align(Alignment.CenterHorizontally),
-                                fontFamily = Heavy,
-                                fontSize = 25.sp,
-                            )
+                            Account()
                             Cell(
                                 t("Мои подписки", "My subscriptions"),
                                 if (BuildConfig.PERSONAL)
@@ -160,7 +156,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Исходный код и лицензии", "Source & licenses")) {
                                 a.url("https://github.com/ivchenkoilya/Woomi")
                             }
-                            Info("0.4.0   ·   AURA")
+                            Info("0.5.0   ·   ALIVE EDITION")
                         }
                         Page.NETWORK -> Network(enabled)
                         Page.SAFETY -> {
@@ -226,19 +222,23 @@ fun Details(page: Page, s: Live, rev: Int) {
                                     t("Орбита", "Orbit"),
                                     "AMOLED Black",
                                 ),
-                                "theme",
+                                "theme",2,
                             )
                             Section(t("Частицы и анимации", "Particles & motion"))
                             Choices(
                                 listOf(
                                     t("Выключены", "Off"),
-                                    t("Минимум", "Low"),
+                                    t("Экономия батареи", "Battery saver"),
                                     t("Стандарт", "Standard"),
                                     t("Максимум", "High"),
                                 ),
                                 "fx",
                                 2,
                             )
+                            Toggle(t("Персонаж Вуми","Show Woomi"),"mascot",true)
+                            Toggle(t("Динамический фон","Dynamic sky"),"sky",true)
+                            Section(t("Интенсивность движения","Motion intensity")+" · "+v.num("motion",100)+"%")
+                            Slider(v.num("motion",100)/100f,{v.put("motion",(it*100).toInt())},steps=9)
                             Toggle(t("Наклон телефона", "Tilt"), "tilt", true)
                             Toggle(t("Вибрация", "Haptic feedback"), "haptic", true)
                             Toggle(t("Звуки Woomi", "Woomi sounds"), "sound", true)
@@ -276,21 +276,11 @@ fun Details(page: Page, s: Live, rev: Int) {
                                     clearHistory(v)
                                 }
                             }
-                            Toggle(
-                                t("Определить внешний IP", "Check exit IP"),
-                                "ip",
-                                false,
-                                t(
-                                    "Через api.ipify.org при следующем подключении",
-                                    "Via api.ipify.org at next connection",
-                                ),
-                                enabled,
-                            )
                             Toggle(t("Скрывать IP", "Hide IP"), "hide", true)
                             Info(
                                 t(
-                                    "Проверки интернета идут через VPN к Google или Cloudflare. Их операторы видят адрес выхода. Внешний IP проверяется отдельно. Политика провайдера действует независимо от настроек WOOMI.",
-                                    "HTTPS checks reach Google or Cloudflare through the VPN and expose its exit address to them. IP checks are optional. Your VPN provider sets its own logging policy.",
+                                    "Проверки интернета идут через VPN к Google или Cloudflare. Их операторы видят адрес выхода. Адрес выхода проверяется через api.ipify.org. Политика провайдера действует независимо от настроек WOOMI.",
+                                    "HTTPS checks reach Google or Cloudflare through the VPN and expose its exit address to them. Exit IP checks use api.ipify.org. Your VPN provider sets its own logging policy.",
                                 )
                             )
                             if (BuildConfig.PERSONAL)
@@ -330,7 +320,9 @@ fun Nodes(enabled: Boolean) {
     val v = m.v
     var q by remember { mutableStateOf("") }
     var order by remember { mutableIntStateOf(0) }
-    val profiles = v.list()
+    ManagedServers(enabled)
+    val recent=v.visits().map{it.id}.distinct()
+    val profiles = v.list().sortedBy{recent.indexOf(it.id).let{i->if(i<0)Int.MAX_VALUE else i}}
     val fav = v.set("fav")
     val times = profiles.associate { it.id to v.num("rtt" + it.id, -1) }.filterValues { it >= 0 }
     val best = fastest(profiles, times)
@@ -343,7 +335,9 @@ fun Nodes(enabled: Boolean) {
         }
     if (BuildConfig.PERSONAL) {
         Subscriptions(enabled)
-        Section(t("Бесплатный тест","Free test"))
+        var opt by remember{mutableStateOf(v.selected()?.shared==true)}
+        Cell(t("Сторонние публичные узлы","Third-party relays"),t("Только для тестов · Операторы неизвестны","Testing only · Unknown operators"),Icons.Rounded.WarningAmber){opt=!opt}
+        if(opt){
         val servers by publicServers.collectAsStateWithLifecycle()
         val live by state.collectAsStateWithLifecycle()
         val color=if(fg==Ink) Color(0xFF7346B7) else Color(0xFFBFA8FF)
@@ -381,13 +375,14 @@ fun Nodes(enabled: Boolean) {
         }
         Info(t("Только для тестов. Владельцы узлов могут вести журналы. Проверка доступности не подтверждает приватность.",
             "For testing only. Relay operators may keep logs. Availability does not imply privacy."))
+        }
         Section(t("Свой сервер","Your server"))
     }
 
     if (profiles.isNotEmpty()) {
         Field(q, t("Поиск по названию", "Search")) { q = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(t("Новые", "Recent"), "HTTPS", t("Избранное", "Favorites")).forEachIndexed {
+            listOf(t("Недавние", "Recent"), "HTTPS", t("Избранное", "Favorites")).forEachIndexed {
                 i,
                 label ->
                 FilterChip(order == i, { order = i }, { Text(label) })
@@ -408,7 +403,7 @@ fun Nodes(enabled: Boolean) {
             val selected = p.id == v.str("selected")
             Cell(
                 p.title(v),
-                p.host + if (p.partial) t(" · Отдельные сети", " · Subnets") else "",
+                "WireGuard · "+p.host + if (p.partial) t(" · Отдельные сети", " · Subnets") else "",
                 if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.Public,
                 end = times[p.id]?.let { "$it ms" } ?: "",
                 enabled = enabled,
@@ -668,6 +663,9 @@ fun Network(enabled: Boolean) {
     val a = LocalHost.current
     val m = a.vm
     val v = m.v
+    Cell(t("Протокол профиля","Profile protocol"),
+        if(v.selected()?.imported==true)v.str("subProtocol") else if(v.selected()?.shared==true)"Auto" else "WireGuard",
+        enabled=enabled){m.show(Page.NODES)}
     Toggle(
         t("Автовыбор из избранных", "Auto-pick a favorite"),
         "best",
@@ -848,6 +846,7 @@ fun Data(s: Live) {
         Action(t("Переподключиться", "Reconnect")) { a.command("restart") }
     }
     val sessions = v.visits()
+    Analytics(sessions)
     Section(t("Последние сеансы", "Recent sessions") + "  ·  " + sessions.size)
     if (sessions.isEmpty())
         Info(
@@ -858,7 +857,7 @@ fun Data(s: Live) {
         )
     sessions.forEach {
         Cell(
-            fmt.format(Date(it.date)),
+            it.server.ifBlank{it.id}+"  "+fmt.format(Date(it.date)),
             "↓ " + bytes(it.down) + "    ↑ " + bytes(it.up),
             end = elapsed(it.seconds),
         )

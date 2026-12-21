@@ -251,6 +251,7 @@ class Control : VpnService() {
         var net: Network? = null
         samples.value = emptyList()
         while (currentCoroutineContext().isActive) {
+            if(!v.validLease(p.id)) return finish("expired")
             if (engine.getState(tunnel) != Tunnel.State.UP) {
                 finish("revoked")
                 return
