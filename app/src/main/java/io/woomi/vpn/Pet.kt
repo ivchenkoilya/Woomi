@@ -67,6 +67,7 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
     private val a=alive.a
     private val sensors=ctx.getSystemService(SensorManager::class.java)
     @Volatile var color=Color.Black
+    @Volatile var connectedAt=0L
     @Volatile var phase=Phase.OFF
         set(value){
             if(field!=value){field=value;lastInput=SystemClock.uptimeMillis()}
@@ -131,6 +132,8 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
         val dt=if(last==0L) .016f else ((time-last)*1e-9f).coerceIn(.001f,.15f)
         last=time
         val active=animate && detail>0
+        val since=connectedAt
+        alive.onlineAge=if(since>0L)(SystemClock.elapsedRealtime()-since).coerceAtLeast(0L)*.001f else 0f
         alive.update(if(active)dt else 0f,phase,(now-tapped)*.001f,(now-lastInput)*.001f,
             pointerX,pointerY,if(tilt && backgroundMotion)lean else 0f,if(active) intensity else 0f,backgroundMotion)
         a[10]=color.red;a[11]=color.green;a[12]=color.blue;a[13]=if(mascot)detail.toFloat() else -1f
@@ -178,7 +181,7 @@ fun Pet(s:Live, modifier:Modifier) {
     val tilt=sky && v.yes("tilt",true)
     val label=t("Поздороваться с Вуми","Say hello to Woomi")
     AndroidView(factory={scene},modifier=modifier,update={
-        it.mascot=show;it.isClickable=show;it.phase=s.phase;it.detail=fx;it.animate=motion;it.color=bg
+        it.mascot=show;it.isClickable=show;it.connectedAt=s.since;it.phase=s.phase;it.detail=fx;it.animate=motion;it.color=bg
         it.tilt=tilt;it.backgroundMotion=sky;it.intensity=v.num("motion",100)/100f;it.contentDescription=if(show)label else null
         it.react={ i ->
             if(v.yes("haptic",true))it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)

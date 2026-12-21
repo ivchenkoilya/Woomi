@@ -10,16 +10,16 @@ android {
         applicationId = "io.woomi.vpn"
         minSdk = 30
         targetSdk = 36
-        versionCode = 9
+        versionCode = 10
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionName = "2.0.1"
+        versionName = "2.0.2"
         ndk { abiFilters += listOf("arm64-v8a","x86_64") }
     }
     flavorDimensions += "channel"
     productFlavors {
         create("personal") {
             dimension = "channel"
-            applicationIdSuffix = ".alive201"
+            applicationIdSuffix = ".alive202"
             buildConfigField("boolean","PERSONAL","true")
         }
         create("commercial") {
@@ -57,6 +57,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.google.zxing:core:3.5.3")
+    implementation("org.yaml:snakeyaml:2.4")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation(platform("androidx.compose:compose-bom:2025.06.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

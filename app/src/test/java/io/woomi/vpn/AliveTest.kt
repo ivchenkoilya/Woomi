@@ -27,6 +27,20 @@ class AliveTest {
         assertFalse(w.accepts(140,250,30000,true))
         assertTrue(w.accepts(140,250,1500,true))
     }
+    @Test fun cinchAndCelebrate(){
+        val engine=Alive(Random(4))
+        fun step(phase:Phase)=engine.update(1f/60,phase,10f,0f,0f,0f,0f,1f,true)
+        repeat(100){step(Phase.STARTING)}
+        repeat(30){step(Phase.CHECKING)}
+        assertEquals(1f,engine.a[6],.001f)
+        repeat(54){step(Phase.ONLINE)}
+        assertTrue(engine.a[19]>.9f)
+        repeat(240){step(Phase.ONLINE)}
+        assertTrue(engine.a[19]<.01f)
+        assertEquals(1f,engine.a[6],.001f)
+        repeat(90){step(Phase.STOPPING)}
+        assertEquals(0f,engine.a[6],.001f)
+    }
     @Test fun emotions(){
         assertEquals(Mood.SLEEP,mood(Phase.OFF,70f,70f,70f))
         assertEquals(Mood.CURIOUS,mood(Phase.OFF,71f,.1f,0f))

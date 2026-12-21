@@ -161,6 +161,10 @@ void main(){
  if(dye.a<3.){
    c+=mix(vec3(.51,.28,.21),vec3(.27,.87,.70),mood)*pow(glow,2.);
    c+=vec3(.10,.027,.016)*max(0.,-N.y);
+   float back=max(dot(N,normalize(vec3(-.74,.67,-.47))),0.);
+   c+=mix(vec3(.28,.145,.47),vec3(.20,.91,.78),mood)*back*back*(.48+.48*edge);
+   c+=vec3(.17,.088,.24)*edge*smoothstep(.05,.88,world.y);
+   c*=mix(vec3(.91,.91,.955),vec3(1.),lit);
  }
  outColor=vec4(c*tone*occ,1.);
 })GL";
@@ -212,16 +216,31 @@ vec3 comet(vec2 p,float time,float period,float salt){
     float core=exp(-length(r)*64.);
     return (vec3(1.,.82,.66)*core*1.72+vec3(.91,.63,.93)*line*.93)*(1.-smoothstep(1.91,2.60,u));
 }
+// Drifting sparks with independent lifetimes, depth and colour.
+vec3 sparks(vec2 p,float t,float z){
+    vec2 q=p*z-vec2(.26*sin(t*.83+p.y*1.67),t*(.64+.09*z));
+    vec2 id=floor(q);
+    float h=hash(id);
+    vec2 uv=fract(q)-.5-.27*sin(vec2(7.,18.)*h+t*vec2(.64,.49));
+    float d=length(uv);
+    float life=smoothstep(.28,.96,.5+.5*sin(39.*h+1.73*t));
+    vec3 tint=mix(vec3(1.,.52,.18),vec3(.29,1.,.93),smoothstep(.3,.69,h));
+    return tint*life*(exp(-d*14.)*.36+1.-smoothstep(.005,.017+.026*h,d));
+}
 vec3 saturn(vec3 c,vec2 p,float t) {
     vec2 r=mat2(.925,.38,-.38,.925)*p;
     float band=length(r*vec2(1.,4.6));
-    float ring=(1.-smoothstep(.011,.018,abs(band-.229)));
+    float ring=(1.-smoothstep(.012,.021,abs(band-.229)))*(.78+.18*cos(378.*band));
+    ring+=.39*(1.-smoothstep(.002,.006,abs(band-.259)));
     c+=vec3(.34,.115,.048)*exp(-5.8*length(p));
     float l=length(p);
     vec3 n=vec3(p/.139,sqrt(max(0.,1.-dot(p,p)/(.139*.139))));
     float sun=clamp(dot(n,normalize(vec3(-.52,.79,.57))),0.,1.);
     vec3 body=mix(vec3(.45,.105,.098),vec3(1.,.55,.16),sun)+vec3(.21,.15,.06)*sun*sun;
-    body+=.023*sin(74.*r.y+sin(r.x*5.+t*.34));
+    float cloud=r.y+.009*sin(16.*r.x+.3*t)+.016*n.z;
+    body+=.023*sin(93.*cloud)+.018*sin(293.*cloud+1.3*n.z);
+    body*=.69+.31*smoothstep(-.04,.22,sun);
+    body+=vec3(.65,.26,.1)*pow(1.-n.z,3.)*(.26+.74*sun);
     c=mix(c,body,1.-smoothstep(.134,.14,l));
     if(r.y<0.||l>.138)c+=vec3(.43,.23,.105)*exp(-abs(band-.227)*38.);
     return mix(c,vec3(1.,.807,.51),.96*ring*max(step(r.y,0.),step(.138,l)));
@@ -246,14 +265,26 @@ void main(){
         float threads=.84+.12*sin(x*41.+sin(x*7.+a)*3.+a)+.04*sin(x*82.+a);
         float pink=exp(-abs(f)*3.35)+.37*exp(-abs(f)*15.);
         float curtain=exp(-abs(g)*3.86)*(.52+.48*smoothstep(-.1,.1,g))+.19*exp(-abs(g)*19.);
-        c+=vec3(.24,.084,.41)*pink*(.51+.25*cos(a+p.y)+.32*emotion.x);
-        c+=mix(vec3(.22,.149,.56),vec3(.058,.94,.66),mood)*curtain*threads*(.39+.66*mood);
-        c+=vec3(.78,.67,1.)*stars(p,4.65,t*.87);
-        if(fx>1.5)c+=vec3(.64,.72,1.)*stars(p+vec2(.37+pan,.51),7.46,t*1.34)*.78;
-        if(fx>2.5)c+=vec3(.99,.74,.59)*stars(p,9.9,t*.48)*.56;
-        if(fx>.5){
-            c+=comet(p,t+6.14,7.9,1.2);
-            if(fx>1.5)c+=comet(vec2(-p.x,p.y+.43),t+6.,11.7,3.6)*vec3(.67,.81,1.);
+        c+=mix(vec3(.21,.082,.38),vec3(.53,.13,.66),mood)*pink*(.23+.13*cos(a+p.y)+.24*emotion.x+.49*mood);
+        if(mood>.004){
+            float k=x+.09*sin(4.*x+.84*t)+.05*cos(6.*x-.95*t);
+            float ribbon=p.y-.98-.33*cos(3.*k+.82*t)-.055*sin(k*9.-a);
+            float veil=exp(-abs(ribbon)*mix(9.,2.85,smoothstep(-.08,.11,ribbon)));
+            float shafts=.46+.38*ridge(k*23.+t)+.16*ridge(k*65.+t*.6);
+            c+=mix(vec3(.1,.37,.96),vec3(.1,.98,.76),.5+.5*sin(x*3.41-t*.64))*veil*shafts*mood*.8;
+            c+=vec3(.19,.06,.29)*mood*ridge(2.4*x+p.y+t*.18)*exp(-abs(p.y-1.16)*1.75);
+        }
+        c+=mix(vec3(.22,.149,.56),vec3(.058,.94,.66),mood)*curtain*threads*(.14+.90*mood);
+        c+=vec3(.78,.67,1.)*stars(p,4.65,t*.87)*(.68+.36*mood);
+        if(fx>1.5)c+=vec3(.64,.72,1.)*stars(p+vec2(.37+pan,.51),7.46,t*1.34)*(.28+.49*mood);
+        if(fx>2.5)c+=vec3(.99,.74,.59)*stars(p,9.9,t*.48)*(.20+.42*mood);
+        if(fx>.5 && mood>.005){
+            c+=mood*comet(p,t+5.31,6.45,1.2);
+            c+=mood*sparks(p,t,2.6)*(.69+.49*emotion.z);
+            if(fx>1.5){
+                c+=mood*comet(vec2(-p.x,p.y+.25),t+4.19,9.75,3.6)*vec3(.69,.89,1.);
+                c+=mood*sparks(p+vec2(.34,-.11),t*.63,4.9)*.47;
+            }
         }
         vec2 planet=p-vec2(1.36+.068*sin(.49*t),1.28+.076*cos(.61*t));
         if(abs(planet.x)<.72&&abs(planet.y)<.68)c=saturn(c,planet,t);
@@ -265,7 +296,10 @@ void main(){
     float field=length((p-vec2(.0,.02))*vec2(1.,.9));
     float energy=clamp(mood+emotion.x*(.51+.34*sin(t*2.5)),0.,1.);
     vec3 rim=mix(vec3(.53,.29,1.),vec3(.18,1.,.82),mood);
-    c+=rim*energy*(.12*exp(-abs(field-1.45)*9.)+.19*exp(-abs(field-1.45)*123.));
+    float orbit=field-1.44-.043*sin(2.2*t+3.*p.x);
+    float flare=.5+.5*sin(p.y*3.+p.x*1.1+t*2.1);
+    c+=rim*energy*(.17*exp(-abs(orbit)*6.)+.19*flare*exp(-abs(orbit)*100.));
+    c+=rim*emotion.z*.21*exp(-abs(field-1.52)*3.8);
     if(p.y<-.30){
         // Three overlapping ridges with different parallax and distant lights.
         for(int k=0;k<3;k++){
@@ -274,6 +308,8 @@ void main(){
             float h=-.99-.131*i+.16*abs(p.x)+.17*(ridge(x*2.)-.5)+.066*ridge(x*5.)+.029*ridge(x*14.);
             vec3 land=mix(vec3(.092,.051,.193),vec3(.248,.132,.382),clamp(.51-p.y+h-i*.22,0.,1.));
             land+=vec3(.24,.095,.27)*exp(-abs(p.y-h+.137)*11.);
+            land+=mix(vec3(.18,.076,.2),vec3(.068,.34,.34),mood)*exp(-abs(p.y-h)*23.);
+            land+=vec3(.12,.06,.15)*(ridge(x*22.+p.y*4.)-.5)*smoothstep(.0,.25,h-p.y);
             c=mix(c,land,1.-smoothstep(h-.008,h+.008,p.y));
             if(k==1){
                 float light=hash(vec2(floor(p.x*29.),0.));
@@ -286,6 +322,7 @@ void main(){
         vec3 ground=vec3(.064,.035,.115)+vec3(.316,.109,.137)*exp(-depth*7.);
         ground+=vec3(1.,.52,.18)*exp(-abs(p.y-surf)*49.);
         ground+=vec3(.074,.048,.077)*ridge(p.x*13.+p.y*41.);
+        ground+=vec3(.06,.25,.245)*mood*exp(-depth*11.);
         float shade=exp(-p.x*p.x*1.86-48.*(p.y+1.526)*(p.y+1.526));
         ground*=1.-.93*shade*(1.-jump*.42);
         c=mix(c,ground,1.-smoothstep(surf-.007,surf+.007,p.y));

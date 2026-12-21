@@ -16,6 +16,9 @@ import (
  _ "github.com/xtls/xray-core/app/proxyman/inbound"
  _ "github.com/xtls/xray-core/app/proxyman/outbound"
  _ "github.com/xtls/xray-core/proxy/vless/outbound"
+ _ "github.com/xtls/xray-core/proxy/hysteria"
+ _ "github.com/xtls/xray-core/transport/internet/hysteria"
+ _ "github.com/xtls/xray-core/proxy/shadowsocks_2022"
  _ "github.com/xtls/xray-core/proxy/trojan"
  _ "github.com/xtls/xray-core/proxy/vmess/outbound"
  _ "github.com/xtls/xray-core/transport/internet/grpc"
@@ -30,7 +33,7 @@ import (
 )
 
 type provider struct{ instance *xr.Instance }
-type fields struct{ Protocol, Secret, Network, Security, Flow, Sni, Key, Sid, Fp, Host, Path, Service, Mode string }
+type fields struct{ Protocol, Secret, Network, Security, Flow, Sni, Key, Sid, Fp, Host, Path, Service, Mode, Cipher string; Alpn []string }
 type object = map[string]any
 
 func protectOutbound(fn func(string,string,syscall.RawConn)error) error {
@@ -51,9 +54,18 @@ func startProvider(addr, data string) (*provider,error) {
  switch p.Protocol{
  case "vless","vmess":
     user:=object{"id":p.Secret}
-    if p.Protocol=="vless"{user["flow"]=p.Flow;user["encryption"]="none"}else{user["security"]="auto"}
+    if p.Protocol=="vless"{user["flow"]=p.Flow;user["encryption"]="none"}else{if p.Cipher=="" {p.Cipher="auto"};user["security"]=p.Cipher}
     server["users"]=[]object{user}
     settings["vnext"]=[]object{server}
+ case "hysteria":
+    if p.Network!="hysteria" || p.Security!="tls" {return nil,invalid}
+    server["version"]=2
+    settings=server
+ case "shadowsocks":
+    if p.Network!="tcp" || p.Security!="none" {return nil,invalid}
+    server["method"]=p.Cipher
+    server["password"]=p.Secret
+    settings=server
  case "trojan":
     server["password"]=p.Secret
     settings["servers"]=[]object{server}
@@ -62,13 +74,20 @@ func startProvider(addr, data string) (*provider,error) {
  stream:=object{"network":p.Network,"security":p.Security}
  switch p.Security {
  case "tls":
-    stream["tlsSettings"]=object{"serverName":p.Sni,"fingerprint":p.Fp}
+    tls:=object{"serverName":p.Sni,"fingerprint":p.Fp}
+    if len(p.Alpn)>0 {tls["alpn"]=p.Alpn}
+    stream["tlsSettings"]=tls
+ case "none":
+    if p.Protocol!="shadowsocks" && p.Protocol!="vmess" {return nil,invalid}
  case "reality":
     if p.Key==""||p.Protocol!="vless"{return nil,invalid}
     stream["realitySettings"]=object{"serverName":p.Sni,"fingerprint":p.Fp,"publicKey":p.Key,"shortId":p.Sid}
  default:return nil,invalid
  }
  switch p.Network {
+ case "hysteria":
+    if p.Protocol!="hysteria" {return nil,invalid}
+    stream["hysteriaSettings"]=object{"version":2,"auth":p.Secret}
  case "tcp":
  case "ws","xhttp","httpupgrade":
     opt:=object{"host":p.Host,"path":p.Path}

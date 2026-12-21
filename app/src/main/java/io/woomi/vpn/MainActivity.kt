@@ -42,7 +42,8 @@ class Model(app: Application) : AndroidViewModel(app) {
     var welcoming by mutableStateOf(!v.yes("welcomed") && v.str("id.v1").isBlank() && v.selected()==null)
     var privateProfile by mutableStateOf(true)
     var page by mutableStateOf(Page.HOME)
-    var importBook by mutableStateOf(false)
+    var importError by mutableStateOf("")
+    var inbound: String? = null
     var confirm by mutableStateOf("")
     var expected by mutableStateOf("")
     var replace by mutableStateOf("")
@@ -69,6 +70,7 @@ class Model(app: Application) : AndroidViewModel(app) {
     }
 
     fun add(host: String = "", id: String = "", title: String = "") {
+        importError=""
         expected = host
         replace = id
         name = title
@@ -84,7 +86,9 @@ class Model(app: Application) : AndroidViewModel(app) {
             msg("Недоступный источник", "Invalid source")
             return
         }
+        if (saving || state.value.phase.busy()) return
         if (page != Page.ADD) add()
+        importError=""
         val resolver = getApplication<Application>().contentResolver
         saving = true
         viewModelScope.launch {
@@ -110,7 +114,7 @@ class Model(app: Application) : AndroidViewModel(app) {
                                 .text
                         } else
                             resolver.openInputStream(uri)!!.use { input ->
-                                val buf = ByteArray(65537)
+                                val buf = ByteArray(1_500_001)
                                 var n = 0
                                 while (n < buf.size) {
                                     val k = input.read(buf, n, buf.size - n)
@@ -138,20 +142,43 @@ class Model(app: Application) : AndroidViewModel(app) {
         val id = replace
         val host = expected
         viewModelScope.launch {
-            val ok =
-                withContext(Dispatchers.IO) {
-                    runCatching { v.save(data, label, id, host) }.isSuccess
+            importError=""
+            try {
+                val book=withContext(Dispatchers.IO) {
+                    val personal=BuildConfig.PERSONAL && id.isEmpty() && host.isEmpty()
+                    val raw=unwrapLink(data)
+                    val wg=if(personal)wireGuardText(raw) else raw
+                    if(wg!=null){
+                        v.save(wg,label,id,host)
+                        null
+                    }else{
+                        val result=try { fetchSubscription(raw) } catch(file:RemoteWireGuard) {
+                            ensureActive()
+                            v.save(file.config,label,id,host)
+                            return@withContext null
+                        }
+                        ensureActive()
+                        check(!state.value.phase.busy())
+                        v.saveBook(result)
+                        v.choose(result,result.keys.first())
+                        result
+                    }
                 }
-            saving = false
-            if (ok) {
-                conf = ""
-                show(Page.HOME)
-                msg("Профиль сохранён", "Profile saved")
-            } else
-                msg(
-                    "Неверный профиль WireGuard, сервер или ключ. Правила приложений настрой отдельно.",
-                    "Check WireGuard keys, endpoint and addresses. Set per-app rules separately.",
-                )
+                if(page==Page.ADD) {
+                    conf=""
+                    if(book!=null && (book.keys.size>1 || book.skipped>0)){
+                        back()
+                        show(Page.NODES)
+                        if(book.skipped>0)msg("Добавлено ${book.keys.size} · пропущено ${book.skipped}",
+                            "Imported ${book.keys.size} · skipped ${book.skipped}")
+                    } else show(Page.HOME)
+                }
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){
+                importError=if(data.contains("[Interface]",true) || id.isNotEmpty() || host.isNotEmpty())
+                    v.t("Проверь ключи и адрес сервера WireGuard.","Check WireGuard keys and endpoint.")
+                else v.errorText(e)
+            }finally{saving=false}
         }
     }
 }
@@ -188,7 +215,17 @@ class MainActivity : ComponentActivity() {
     private fun receive(i: Intent) {
         if (i.action == "toggle" && i.getStringExtra("token") == toggleToken(this))
             vm.pendingToggle = true
-        if (i.action == Intent.ACTION_VIEW) vm.openUri = i.data
+        if(vm.saving)return
+        if(i.action==Intent.ACTION_VIEW && i.data?.scheme=="content")vm.openUri=i.data
+        if(BuildConfig.PERSONAL){
+            val shared=when(i.action){
+                Intent.ACTION_VIEW -> i.dataString?.takeIf{i.data?.scheme in setOf("vless","vmess","ss","trojan","hysteria2","hy2","wg","wireguard","woomi")}
+                Intent.ACTION_SEND -> i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                else -> null
+            }
+            // Never fetch, select or connect from an external intent without a user action.
+            vm.inbound=shared?.takeIf{it.length in 1..1_500_000}
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -234,6 +271,13 @@ class MainActivity : ComponentActivity() {
         val first = vm.first
         vm.first = false
         when {
+            vm.inbound != null -> {
+                val text=vm.inbound.orEmpty()
+                vm.inbound=null
+                vm.pendingToggle=false
+                if(state.value.phase.busy())vm.msg("Сначала отключи VPN","Disconnect VPN first")
+                else{ vm.add();vm.conf=text }
+            }
             vm.openUri != null -> {
                 vm.read(vm.openUri!!, false)
                 vm.openUri = null

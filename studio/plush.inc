@@ -24,7 +24,12 @@ Vertex hoodPoint(float u,float v){
     float shade=sat((v-.072f)*6.36f);
     float ao=(.29f+.73f*shade)*(.96f+.041f*cos(v*31.f))*(1-.22f*seam);
     ao*=1.f+.084f*fold-.24f*rim+.12f*thread-.18f*gathers;
-    V delta={-.48f*p.x*k,(-.108f-p.y)*k*.62f,.095f*k+.069f*k*cos(16*u)};
+    // A low, soft brim travels in front of the eyes. Keep crown and eye spacing stable.
+    float brim=pow(max(0.f,y),1.45f)*k;
+    float tuck=k*(.5f-.5f*y);
+    V delta={-.235f*p.x*k+.016f*x*tuck*foldLine,
+       -.406f*brim-.057f*y*k+.012f*k*foldLine,
+       .064f*k+.187f*brim+.024f*tuck*cos(16*u)};
     return Vertex{p,{},ao,delta};
 }
 struct Studio{
@@ -93,7 +98,7 @@ struct Studio{
     glUniform3fv(path,4,pts);
     draw(cord,f,cream,6);
  }
- void render(int w,int h,float t,float yaw,float tilt,float eyeX,float eyeY,float touch,float pull,float linked,float busy,float wave,V base,float fx=2,float sidePull=0,float pet=0,float blinkNow=0,float wink=0,float bow=0,float victory=0,float error=0,float skyTime=-1,float parallax=0,float wristTurn=0,float motion=1){
+ void render(int w,int h,float t,float yaw,float tilt,float eyeX,float eyeY,float touch,float pull,float linked,float busy,float wave,V base,float fx=2,float sidePull=0,float pet=0,float blinkNow=0,float sway=0,float bow=0,float victory=0,float error=0,float skyTime=-1,float parallax=0,float wristTurn=0,float motion=1){
     glViewport(0,0,w,h);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     float unit=min(w/3.69f,h/3.95f);
@@ -106,11 +111,11 @@ struct Studio{
     if(fx>=0){
     mode(obj);
     float breath=sin(t*2.55f)*motion,twist=sin(t*2.11f)*motion;
-    float snug=sat(pull*.42f+busy*(.29f+.064f*twist));
-    Frame root=Frame{}.shift({0,jump,0}).ry(yaw).rz(-sin(yaw)*.034f);
+    float snug=sat(pull);
+    Frame root=Frame{}.shift({.071f*sway,jump,0}).ry(yaw-.094f*sway).rz(-sin(yaw)*.034f+.094f*sway);
     Frame chest=root.shift({0,-1.29f,0}).scale(1,1+breath*.026f+touch*.012f,1).shift({0,1.29f,0});
-    auto alignHead=[&](Frame base){return base.shift({0,.472f,.015f}).rz(tilt*.78f+.021f*twist+.04f*busy+.024f*pet*eyeX)
-        .ry(.103f*eyeX+.059f*busy*twist).rx(eyeY*-.078f+.12f*snug+.21f*bow-.09f*touch);};
+    auto alignHead=[&](Frame base){return base.shift({0,.472f,.015f}).rz(tilt*.78f+.021f*twist+.019f*busy+.056f*sway+.024f*pet*eyeX)
+        .ry(.103f*eyeX+.059f*busy*twist).rx(eyeY*-.078f+.038f*snug+.21f*bow-.09f*touch);};
     Frame head=alignHead(chest), collar=alignHead(Frame{});
     draw(body,chest,red);
     // Folded fleece pocket with a woven tab and two rows of topstitching.
@@ -125,7 +130,7 @@ struct Studio{
     draw(orb,badge.scale(.135f,.135f,.030f),cream,7);
     draw(ring,badge.scale(.129f,.129f,.061f),{.97f,.57f,.228f},5);
     for(float side:{-1.f,1.f}){
-        auto boot=root.shift({side*.498f,-1.168f+.014f*sin(t*2.5f+side),.54f}).rz(-side*.33f+.030f*twist);
+        auto boot=root.shift({side*.498f,-1.168f+.014f*sin(t*2.5f+side)+.062f*max(0.f,side*sway),.54f}).rz(-side*.33f+.030f*twist);
         draw(foot,boot.scale(.337f,.378f,.351f),fur,2);
         V pad{.435f,.297f,.272f};
         draw(orb,boot.shift({0,-.055f,.341f}).scale(.146f,.112f,.036f),pad,2);
@@ -136,11 +141,12 @@ struct Studio{
     draw(sleeve,head.shift({0,-.19f,-.187f}).scale(.969f,.734f,.668f),red);
     draw(face,head.shift({0,-.002f,.04f}).scale(.906f,.767f,.705f),fur,2);
     draw(hood,head,red,1,snug);
-    float blinking=max(pet,blinkNow);
+    float joy=sat((victory-.13f)*1.47f);
+    float blinking=max(max(pet,blinkNow),joy);
     for(float side:{-1.f,1.f}){
-      float blink=max(blinking,side>0?wink:0.f);
-      Frame eye=head.shift({side*(.229f-.06f*snug),-.034f-.035f*snug,.767f})
-          .rz(side*(-.16f*error+.036f*victory)).scale(1-.18f*snug,1-.19f*snug,1-.081f*snug);
+      float blink=blinking;
+      Frame eye=head.shift({side*.229f,-.034f-.010f*snug,.767f})
+          .rz(side*(-.16f*error+.036f*victory));
       // Eyelids occlude the solid eye, iris and catchlights together.
       if(blink<.999f){
           V up=eye.y.unit(), hor=eye.x.unit();
@@ -157,10 +163,16 @@ struct Studio{
       }
       if(blink>.70f){
           float k=sat((blink-.70f)/.28f);
-          for(int i=-5;i<5;i++){
-              auto arc=[&](int n){return V{n*.036f,.00165f*n*n-.026f,.040f};};
+          // Tapered, upturned smiles in place of the open eyes.
+          float happy=sat(joy*1.2f);
+          for(int i=-8;i<8;i++){
+              auto arc=[&](int n){
+                  float u=n*.125f;
+                  return V{u*.174f, (.044f*u*u-.027f)*(1-happy)+(.046f-.134f*u*u)*happy,.063f};
+              };
               V a=arc(i),b=arc(i+1);
-              draw(plain,eye.tube(a+(a-b)*.22f,b+(b-a)*.22f,.013f*k),{.42f,.287f,.253f},0);
+              float radius=k*(.014f+.026f*happy)*(1-.68f*sq((i+.5f)/8.f));
+              draw(plain,eye.tube(a+(a-b)*.42f,b+(b-a)*.42f,radius),mix({.49f,.337f,.306f},{1,.901f,.71f},happy),4);
           }
       }
       // Both ends of the arm are constrained. The eyelet follows the same morph as the fabric.
@@ -174,14 +186,14 @@ struct Studio{
       V start=collar.at(pos+V{0,0,.03f});
       // Each shoulder, elbow and paw lives in chest space. The paw releases the
       // cord before rotating forward. Only arm and hand transforms use wave.
-      float hi=side>0?wave:0.f;
-      float tug=sat(.96f*pull+.48f*busy);
+      float hi=sat(max(side>0?wave:0.f,victory));
+      float tug=snug*(.60f+.40f*busy)+.19f*sin(pi*snug);
       float gripX=.292f+.228f*tug+.016f*twist;
-      V grip{side*gripX,-.448f+.048f*tug+.023f*breath+.018f*sin(t*2.49f+side*1.86f)*motion,1.047f-.065f*tug};
+      V grip{side*gripX,-.448f-.064f*tug+.023f*breath+.018f*sin(t*2.49f+side*1.86f)*motion,1.047f-.065f*tug};
       V shoulder{side*.619f,-.335f,.302f};
       V rest={side*(.758f+.132f*tug),-.482f+.026f*breath,.504f};
-      V elbow=mix(rest,V{side*.842f,-.293f,.591f},hi);
-      V raised{side*(.983f+.30f*wristTurn),.151f+.034f*breath,.99f};
+      V elbow=mix(rest,V{side*(.842f+.047f*victory),-.293f+.113f*victory,.591f},hi);
+      V raised{side*(1.008f+.30f*wristTurn+.082f*victory),.172f+.034f*breath+.19f*victory+.079f*side*sway,1.062f};
       V palmDir=mix((grip-rest).unit(),(raised-elbow).unit(),hi);
       palmDir.z+=.19f*sin(pi*hi);
       float reach=(grip-rest).len()*(1-hi)+(raised-elbow).len()*hi;
@@ -199,8 +211,8 @@ struct Studio{
       // Cord control points are independent of the wrist rotation while free.
       float loose=sat(hi*2.6f);
       V bend=mix(grip+V{0,0,.032f},V{start.x+side*.116f,-.452f,.968f},loose);
-      V end=bend+V{side*.016f+.027f*sin(2.61f*t+side*.7f)*motion+.039f*loose,
-          -.417f+.077f*tug+.011f*twist,.102f};
+      V end=bend+V{side*.016f+.027f*sin(2.61f*t+side*.7f)*motion+.039f*loose-.075f*sway,
+          -.417f+.034f*tug+.011f*twist,.102f};
       rope(chest,start,start+V{side*.03f,-.088f,.112f},bend+V{-side*.046f,.108f,.0f},bend);
       rope(chest,bend,bend+V{side*.042f,-.112f,.013f},end+V{-.026f*twist,.13f,.019f},end);
       Frame fist=chest.shift(paw).rz(side*(.076f-.36f*hi+wristTurn*hi)).ry(side*(.32f*(1-hi)));

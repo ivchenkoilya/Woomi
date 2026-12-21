@@ -48,6 +48,15 @@ class LocalTest {
         assertEquals("VLESS · REALITY",result.keys[1].protocol)
         assertNull(parseKey(tlsKey.replace("9.9.9.9","127.0.0.1")))
         assertNull(parseKey(tlsKey.replace("security=tls","security=tls&allowInsecure=1")))
+        assertEquals(tlsKey, unwrapLink("happ://add/"+tlsKey))
+        assertEquals("Hysteria 2",parseKey("hy2://test@vpn.example.org:443?sni=vpn.example.org")?.protocol)
+        assertNull(parseKey("hy2://test@vpn.example.org:443?insecure=1"))
+        assertEquals("Shadowsocks 2022",parseKey("ss://2022-blake3-aes-128-gcm:MDEyMzQ1Njc4OWFiY2RlZg==@vpn.example.org:443")?.protocol)
+        val yaml="proxies:\n  - {name: Riga, type: trojan, password: sample, server: vpn.example.org, port: 443}"
+        assertEquals("Riga",parseSubscription(yaml,yaml).keys.single().title)
+        val json="""{"outbounds":[{"type":"vmess","tag":"Bern","uuid":"00112233-4455-4677-8899-aabbccddeeff","server":"vpn.example.org","server_port":443,"tls":{"enabled":true}}]}"""
+        assertEquals("Bern",parseSubscription(json,json).keys.single().title)
+        assertEquals(config,wireGuardText("wg://"+java.util.Base64.getEncoder().encodeToString(config.toByteArray())))
         v.saveBook(result)
         v.choose(result,result.keys[1])
         v.saveBook(parseSubscription(fakeUrl,realityKey+"\n"+tlsKey))

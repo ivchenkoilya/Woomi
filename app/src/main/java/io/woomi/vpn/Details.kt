@@ -35,7 +35,7 @@ fun Details(page: Page, s: Live, rev: Int) {
     val title =
         when (page) {
             Page.NODES -> t("Серверы", "Servers")
-            Page.ADD -> t("Новый профиль", "Add profile")
+            Page.ADD -> t("Импорт", "Import")
             Page.SETTINGS -> t("Настройки", "Settings")
             Page.APPS -> t("Приложения", "Applications")
             Page.DATA -> t("Статистика", "Statistics")
@@ -57,7 +57,7 @@ fun Details(page: Page, s: Live, rev: Int) {
             Spacer(Modifier.width(14.dp))
             Fit(title,26,Modifier.weight(1f),min=16)
             if (page == Page.NODES && enabled)
-                CircleIcon(Icons.Rounded.Add, t("Добавить", "Add")) { if(BuildConfig.PERSONAL)m.importBook=true else m.add() }
+                CircleIcon(Icons.Rounded.Add, t("Добавить", "Add")) { m.add() }
         }
         Box(Modifier.weight(1f).widthIn(max=660.dp).fillMaxWidth().padding(horizontal=16.dp)){
         key(page) {
@@ -87,7 +87,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Section(t("Подключение","Connection"))
                             Cell(
                                 t("Серверы", "Servers"),
-                                v.selected()?.title(v) ?: "WireGuard",
+                                v.selected()?.title(v) ?: t("Выбрать сервер","Choose server"),
                                 Icons.Rounded.Public,
                             ) {
                                 m.show(Page.NODES)
@@ -135,7 +135,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Частые вопросы","FAQ")){a.url("$SITE/#faq")}
                             Cell(t("Обратная связь","Contact support")){a.url("https://github.com/ivchenkoilya/Woomi/issues")}
                             Cell(t("Код и лицензии","Source and licenses")){a.url("https://github.com/ivchenkoilya/Woomi/blob/main/LICENSES.md")}
-                            Info("WOOMI VPN   ·   2.0.1   /   ALIVE EDITION")
+                            Info("WOOMI VPN   ·   2.0.2   /   ALIVE EDITION")
                         }
                         Page.PROFILE -> {
                             Account()
@@ -152,7 +152,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Исходный код и лицензии", "Source & licenses")) {
                                 a.url("https://github.com/ivchenkoilya/Woomi")
                             }
-                            Info("2.0.1   ·   ALIVE EDITION")
+                            Info("2.0.2   ·   ALIVE EDITION")
                         }
                         Page.NETWORK -> Network(enabled)
                         Page.SAFETY -> {
@@ -337,7 +337,7 @@ fun Nodes(enabled: Boolean) {
     } else {
         if(publicAuto || profiles.isNotEmpty()){
             ServerBanner(enabled,when {
-                publicAuto->t("Публичные узлы · Только для тестов","Public relays · Tests only")
+                publicAuto->t("По скорости соединения","By connection speed")
                 best!=null->t("Самый быстрый сервер","Fastest measured")
                 else->t("Свой сервер","Your profile")
             }){
@@ -355,7 +355,7 @@ fun Nodes(enabled: Boolean) {
     }
     if (BuildConfig.PERSONAL) {
         var opt by remember{mutableStateOf(false)}
-        Cell(t("Публичные узлы","Public relays"),t("Только для тестов","For testing only"),Icons.Rounded.WarningAmber){opt=!opt}
+        Cell(t("Публичные узлы","Public relays"),t("Серверы сообщества","Community servers"),Icons.Rounded.Public){opt=!opt}
         if(opt){
         val servers by publicServers.collectAsStateWithLifecycle()
         val live by state.collectAsStateWithLifecycle()
@@ -393,10 +393,10 @@ fun Nodes(enabled: Boolean) {
                 end=if(live.relay==node.ip && live.phase==Phase.ONLINE)t("Активен","Active")else "",
                 enabled=enabled){selectSlot(index+1)}
         }
-        Info(t("Только для тестов. Владельцы узлов могут вести журналы. Проверка доступности не подтверждает приватность.",
-            "For testing only. Relay operators may keep logs. Availability does not imply privacy."))
+        Info(t("Операторы узлов могут сохранять данные о соединениях.",
+            "Relay operators may log connections."))
         }
-        Section(t("Свой сервер","Your server"))
+        if(profiles.isNotEmpty())Section("WireGuard")
     }
 
     if (profiles.isNotEmpty()) {
@@ -464,7 +464,7 @@ fun Nodes(enabled: Boolean) {
                 )
             )
     }
-    Action(t("Импорт WireGuard", "Import WireGuard"), enabled) { m.add() }
+    if(!BuildConfig.PERSONAL)Action(t("Импорт WireGuard", "Import WireGuard"), enabled) { m.add() }
     ManagedServers(enabled,q)
 
 }
@@ -498,16 +498,44 @@ fun Add(enabled: Boolean) {
         )
         Action(t("Получить профиль VPNBook ↗", "Get VPNBook profile ↗")) { a.url(BOOK) }
     }
-    Cell(t("Открыть файл .conf", "Open .conf file"), icon = Icons.Rounded.FileOpen) {
-        a.select(false)
+    val general=BuildConfig.PERSONAL && m.expected.isBlank() && m.replace.isBlank()
+    val ready=enabled && !m.saving
+    if(general){
+        Section(t("Сервер или подписка","Server or subscription"))
+        var reveal by remember{mutableStateOf(false)}
+        if(m.conf.length<=8192){
+            OutlinedTextField(m.conf,{if(it.length<=1_500_000){m.conf=it;m.importError=""}},
+                modifier=Modifier.fillMaxWidth(),enabled=ready,shape=rounded(19),minLines=2,maxLines=4,
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false),
+                visualTransformation=if(reveal)VisualTransformation.None else PasswordVisualTransformation(),
+                placeholder={Text(t("Ссылка или конфигурация","URL or configuration"))},
+                trailingIcon={IconButton({reveal=!reveal}){
+                    Icon(if(reveal)Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        if(reveal)t("Скрыть","Hide") else t("Показать","Show"))
+                }})
+        }else Cell(t("Файл загружен","File loaded"),icon=Icons.Rounded.Description,enabled=ready){m.conf=""}
+        Info("HTTPS · VLESS · VMess · Trojan · Shadowsocks · Hysteria 2 · WireGuard")
     }
-    Cell(t("QR-код из изображения", "QR from image"), icon = Icons.Rounded.QrCode) {
-        a.select(true)
-    }
-    Cell(t("Вставить из буфера", "Paste clipboard"), icon = Icons.Rounded.ContentPaste) {
+    Cell(t("Вставить из буфера", "Paste clipboard"), icon = Icons.Rounded.ContentPaste,enabled=ready) {
         val text = a.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text
-        if (text != null && text.length in 1..65536) m.conf = text.toString()
-        else m.msg("Нет текста", "No text")
+        if (text != null && text.length in 1..1_500_000){m.conf=text.toString();m.importError=""}
+        else m.msg("Нет подходящего текста", "No usable text")
+    }
+    Cell(if(general)t("Открыть файл","Open file") else t("Открыть файл .conf","Open .conf file"),
+        if(general)"WireGuard · JSON · YAML · TXT" else "",Icons.Rounded.FileOpen,enabled=ready) { a.select(false) }
+    Cell(t("QR-код из изображения", "QR from image"), icon = Icons.Rounded.QrCode,enabled=ready) { a.select(true) }
+    if(m.importError.isNotEmpty())Text(m.importError,color=MaterialTheme.colorScheme.error)
+    if(m.saving)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
+    if(general){
+        if(m.conf.isNotBlank() && !m.saving){
+            val input=remember(m.conf){runCatching{unwrapLink(m.conf)}.getOrDefault("")}
+            val source=remember(input){runCatching{java.net.URI(input).takeIf{it.scheme.equals("https",true)}?.host}.getOrNull()}
+            if(source!=null)Info(t("Загрузить с ","Load from ")+source)
+            if(input.contains("[Interface]",true)||input.startsWith("wg://")||input.startsWith("wireguard://"))
+                Field(m.name,t("Имя (необязательно)","Name (optional)")){m.name=it.take(40)}
+            Action(t("Импортировать","Import"),ready){m.save()}
+        }
+        return
     }
     Field(m.name, t("Имя (необязательно)", "Name (optional)")) { m.name = it.take(40) }
     if (m.conf.isNotBlank()) {
@@ -591,16 +619,18 @@ fun Routing(enabled: Boolean) {
                             Installed(
                                 it.packageName,
                                 it.loadLabel(pm).toString(),
-                                it.flags and ApplicationInfo.FLAG_SYSTEM != 0,
+                                it.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0,
                             )
                         }
                         .sortedBy { it.label.lowercase() }
                 }
         }
     val chosen = v.set("apps")
+    val systemPackages=remember(apps){apps.orEmpty().filter { it.system }.map { it.pkg }.toSet()}
+    val systemCount=systemPackages.count { it in chosen }
+    val allSystem=systemPackages.isNotEmpty() && systemCount==systemPackages.size
     val filtered =
         apps.orEmpty().filter {
-            (!it.system || v.yes("system", true)) &&
                 (it.label.contains(query, true) || it.pkg.contains(query, true))
         }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -620,14 +650,21 @@ fun Routing(enabled: Boolean) {
                 if (!enabled) t("Для изменений отключи VPN", "Disconnect to edit")
                 else
                     t(
-                        "Доступны приложения со значком запуска. WOOMI остаётся в туннеле для проверки связи. При Kill Switch исключения могут остаться без сети.",
-                        "Launcher apps only. WOOMI stays inside for checks. Lockdown can block excluded apps.",
+                        "Выбери приложения из меню запуска.",
+                        "Choose apps from your launcher.",
                     )
             )
         }
         if (v.num("mode") != 0) {
             item { FindField(query, t("Найти приложение", "Search apps")) { query = it } }
-            item { Toggle(t("Системные приложения", "System apps"), "system", true) }
+            item {
+                Cell(t("Системные приложения", "System apps"),
+                    if(v.num("mode")==1)t("Через VPN","Via VPN") else t("В обход VPN","Bypass VPN"),
+                    end="$systemCount / ${systemPackages.size}",checked=allSystem,
+                    enabled=enabled && systemPackages.isNotEmpty()) {
+                    v.put("apps",if(allSystem)chosen-systemPackages else chosen+systemPackages)
+                }
+            }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(t("Выбрано ", "Selected ") + chosen.size, Modifier.weight(1f))

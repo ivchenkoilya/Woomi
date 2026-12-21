@@ -209,14 +209,13 @@ fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
     if(user==null){
         if(address.isNotEmpty()&&!welcome){
             Text(address,fontFamily=Heavy,fontSize=20.sp)
-            Info(t("Локальный профиль · Почта не подтверждена. Синхронизация выключена.","Local profile · Email unverified. Sync off."))
+            Info(t("Локальный профиль","Local profile"))
             Cell(t("Удалить адрес с телефона","Remove local address"),icon=Icons.AutoMirrored.Rounded.Logout,enabled=idle){run("forget")}
         }
         if(address.isEmpty() || !deviceOnly || welcome){
         Text(if(sent)t("Проверьте почту","Check your email") else if(welcome)t("Привет, я Вуми!","Hi, I'm Woomi!") else t("Добро пожаловать","Welcome"),
             modifier=Modifier.fillMaxWidth(),textAlign=if(welcome)TextAlign.Center else TextAlign.Start,fontFamily=Heavy,fontSize=if(welcome)31.sp else 26.sp)
-        if(!sent)Text(if(deviceOnly)t("Создай профиль на этом телефоне. Почта останется здесь, код не нужен.","Use email on this phone only. No code or sync.")
-            else t("Войди по коду из письма","Sign in with an email code"),Modifier.fillMaxWidth().padding(horizontal=8.dp),
+        if(!sent && !deviceOnly)Text(t("Войди по коду из письма","Sign in with an email code"),Modifier.fillMaxWidth().padding(horizontal=8.dp),
             color=soft,textAlign=if(welcome)TextAlign.Center else TextAlign.Start,fontSize=14.sp,lineHeight=19.sp)
         if(sent){
             Info(email)
@@ -317,14 +316,14 @@ fun ManagedServers(enabled:Boolean,query:String){
         runCatching{v.account("catalog")}.onSuccess{result=it;error=""}.onFailure{error=v.t("Каталог временно недоступен","Catalog unavailable")}
         working=false
     }
+    val nodes=result?.rows("servers")?:return
+    if(nodes.isEmpty())return
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Text(t("Серверы WOOMI","WOOMI servers"),Modifier.weight(1f),fontFamily=Heavy,fontSize=20.sp)
         IconButton({refresh++},enabled=!working){Icon(Icons.Rounded.Refresh,t("Обновить","Refresh"),tint=accent)}
     }
     if(working)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(error.isNotEmpty())Info(error)
-    val nodes=result?.rows("servers")?:return
-    if(nodes.isEmpty())Info(t("Проверенных серверов пока нет. Импортируй свой профиль.","No managed locations yet. Import your own configuration."))
     val visible=nodes.filter{ n->
         val code=n.optString("country")
         (n.optString("city")+" "+code+" "+java.util.Locale.forLanguageTag("und-$code").getDisplayCountry(

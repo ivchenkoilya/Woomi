@@ -6,7 +6,6 @@ import android.os.PersistableBundle
 import android.text.format.DateFormat
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -22,56 +21,31 @@ import androidx.lifecycle.compose.*
 import java.util.Date
 import kotlinx.coroutines.*
 
-private fun Vault.errorText(e:Throwable)=when(e){
-    is EmptySubscription->t("Нет совместимых узлов. Проверь ссылку или выбери формат VLESS, VMess, Trojan или Shadowsocks.","No compatible servers. Check the URL or use VLESS, VMess, Trojan or Shadowsocks.")
+internal fun Vault.errorText(e:Throwable)=when(e){
+    is EmptySubscription->t("Совместимых серверов нет. Проверь протокол и параметры защиты.","No compatible servers. Check protocol and security settings.")
     is ProviderError->t("Провайдер вернул HTTP ","Provider returned HTTP ")+e.status+t(". Проверь срок действия и ссылку.",". Check expiry and URL.")
     is java.io.IOException-> t("Провайдер недоступен. Проверь сеть и повтори.","Provider unreachable. Check your connection.")
-    else-> t("Не удалось прочитать подписку. Нужна HTTPS-ссылка или ключ сервера.","Cannot read subscription. Use an HTTPS link or server key.")
+    else-> t("Формат не распознан. Проверь ссылку, ключ или файл.","Format not recognized. Check the link, key or file.")
 }
 
 @Composable
-private fun ProtectedDialog(title:String,value:String?,busy:Boolean,error:String,close:()->Unit,submit:(String)->Unit) {
+private fun KeyDialog(text:String,close:()->Unit) {
     val a=LocalHost.current
-    var text by remember(value){ mutableStateOf(value.orEmpty()) }
-    var reveal by remember(value){ mutableStateOf(false) }
-    val adding=value==null
-    AlertDialog(
-        properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),
-        onDismissRequest={if(!busy)close()},
-        title={Text(title,fontFamily=Heavy)},
-        text={
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text(if(adding)t("Вставь ссылку провайдера или ключ сервера. Ссылка хранится на этом устройстве.",
-                    "Paste a provider URL or a server key. The link stays on this device.")
-                    else t("Даёт доступ к VPN. Не передавай ключ другим.","This grants VPN access. Keep it private."),fontSize=14.sp)
-                OutlinedTextField(text,{if(it.length<=100000)text=it},readOnly=!adding,enabled=!busy,
-                    modifier=Modifier.fillMaxWidth(),maxLines=5,shape=rounded(16),
-                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false),
-                    visualTransformation=if(reveal)VisualTransformation.None else PasswordVisualTransformation(),
-                    placeholder={Text("https://…")})
-                Row(verticalAlignment=Alignment.CenterVertically){
-                    TextButton({reveal=!reveal}){Text(if(reveal)t("Скрыть","Hide") else t("Показать","Show"))}
-                    Spacer(Modifier.weight(1f))
-                    if(adding)TextButton({
-                        val clip=a.getSystemService(ClipboardManager::class.java).primaryClip
-                        clip?.getItemAt(0)?.text?.toString()?.take(100000)?.let{text=it}
-                    },enabled=!busy){Text(t("Вставить","Paste"))}
-                }
-                if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
-                if(busy)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
-            }
-        },
+    var reveal by remember(text){ mutableStateOf(false) }
+    AlertDialog(properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),onDismissRequest=close,
+        title={Text(t("Ссылка или ключ","Link or key"),fontFamily=Heavy)},
+        text={Column{
+            OutlinedTextField(text,{},readOnly=true,modifier=Modifier.fillMaxWidth(),maxLines=5,shape=rounded(16),
+                visualTransformation=if(reveal)VisualTransformation.None else PasswordVisualTransformation())
+            TextButton({reveal=!reveal}){Text(if(reveal)t("Скрыть","Hide") else t("Показать","Show"))}
+        }},
         confirmButton={Button({
-            if(adding)submit(text) else {
-                val clip=ClipData.newPlainText("WOOMI",text)
-                clip.description.extras=PersistableBundle().apply{putBoolean("android.content.extra.IS_SENSITIVE",true)}
-                a.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-                a.vm.msg("Скопировано","Copied")
-                close()
-            }
-        },enabled=!busy && text.isNotBlank()){Text(if(adding)t("Добавить","Add") else t("Копировать","Copy"))}},
-        dismissButton={TextButton(close,enabled=!busy){Text(t("Закрыть","Close"))}}
-    )
+            val clip=ClipData.newPlainText("WOOMI",text)
+            clip.description.extras=PersistableBundle().apply{putBoolean("android.content.extra.IS_SENSITIVE",true)}
+            a.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+            close()
+        }){Text(t("Копировать","Copy"))}},
+        dismissButton={TextButton(close){Text(t("Закрыть","Close"))}})
 }
 
 @Composable
@@ -101,16 +75,14 @@ fun Subscriptions(enabled:Boolean,filter:String,search:(String)->Unit) {
             try{
                 val book=withContext(Dispatchers.IO){
                     val result=fetchSubscription(input)
-                    check(id=="add"||result.id==id)
+                    check(result.id==id)
                     ensureActive()
                     v.saveBook(result)
                     result
                 }
-                m.importBook=false
                 active=book.id
                 books=listOf(book)+books.filterNot{it.id==book.id}
                 pings.clear()
-                m.msg("Список обновлён · "+book.keys.size,"List updated · "+book.keys.size)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){error=v.errorText(e)}
             finally{task=""}
@@ -121,7 +93,7 @@ fun Subscriptions(enabled:Boolean,filter:String,search:(String)->Unit) {
         task="ping"
         scope.launch{
             try{
-                for(batch in entries.chunked(4)){
+                for(batch in entries.filterNot{it.datagramOnly}.chunked(4)){
                     val tests=batch.map{r->pings[r.id]=0;async(Dispatchers.IO){r.id to r.latency()}}
                     tests.awaitAll().forEach{(id,ms)->pings[id]=ms}
                 }
@@ -129,9 +101,7 @@ fun Subscriptions(enabled:Boolean,filter:String,search:(String)->Unit) {
         }
     }
 
-    if(m.importBook)ProtectedDialog(t("Добавить подписку","Add subscription"),null,!idle,error,
-        {m.importBook=false;error=""}){load(it,"add")}
-    key?.let{secret->ProtectedDialog(t("Ссылка или ключ","Link or key"),secret,false,"",{key=null}){}}
+    key?.let{secret->KeyDialog(secret){key=null}}
     pending?.let{item->
         AlertDialog(onDismissRequest={pending=null},title={Text(t("Удалить подписку?","Remove subscription?"))},
             text={Text(t("Список удалится только с телефона. Оплата у провайдера продолжится.","Removes it on this device. Billing at the provider continues."))},
@@ -141,14 +111,14 @@ fun Subscriptions(enabled:Boolean,filter:String,search:(String)->Unit) {
     if(ids.isNotEmpty()){
         val book=books.firstOrNull{it.id==active} ?: books.firstOrNull{v.str("selected").startsWith(it.id+"-")} ?: books.firstOrNull()
         ServerBanner(enabled && idle && book!=null,if(task=="auto")t("Проверяю отклик…","Testing…") else
-            if(books.size>1)book?.title.orEmpty() else t("Самый быстрый сервер","Fastest server")){
+            if(books.size>1)book?.title.orEmpty() else t("Выбор сервера","Server selection")){
             if(book!=null && idle){
                 task="auto"
                 scope.launch{
                     try{
                         val results=mutableListOf<Pair<RouteKey,Int>>()
                         withTimeoutOrNull(15000L){
-                            for(batch in book.keys.chunked(4)){
+                            for(batch in book.keys.filterNot{it.datagramOnly}.chunked(4)){
                                 val tests=batch.map{r->async(Dispatchers.IO){r to r.latency()}}
                                 tests.awaitAll().forEach{(r,ms)->
                                     pings[r.id]=ms
@@ -156,7 +126,7 @@ fun Subscriptions(enabled:Boolean,filter:String,search:(String)->Unit) {
                                 }
                             }
                         }
-                        val fastest=results.minByOrNull{it.second}?.first
+                        val fastest=results.minByOrNull{it.second}?.first ?: book.keys.firstOrNull{it.datagramOnly}
                         if(fastest==null)m.msg("Нет ответа от серверов","No server responded")
                         else if(!state.value.phase.busy() && book.id in v.set("subs")){
                             v.choose(book,fastest);m.show(Page.HOME)
@@ -167,7 +137,7 @@ fun Subscriptions(enabled:Boolean,filter:String,search:(String)->Unit) {
         }
         FindField(filter,t("Страна или город","Country or city"),search)
     }
-    if(error.isNotEmpty() && !m.importBook)Info(error)
+    if(error.isNotEmpty())Info(error)
     books.forEach{book->
         androidx.compose.runtime.key(book.id){
             val expanded=filter.isNotEmpty() || active==book.id || (books.size==1 && active!="closed")
@@ -179,7 +149,7 @@ fun Subscriptions(enabled:Boolean,filter:String,search:(String)->Unit) {
                 .sortedBy{if(sort==1)pings[it.id]?.takeIf{n->n>0}?:Int.MAX_VALUE else 0}
             val shown=filtered.take(limit)
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                Fit(if(books.size==1)t("Моя подписка","My subscription") else book.title,20,
+                Fit(if(book.source.isEmpty() && book.keys.size==1)t("Мой сервер","My server") else book.title,20,
                     Modifier.weight(1f).clickable{active=if(expanded)"closed" else book.id}.padding(vertical=9.dp))
                 if(book.source.isNotBlank())IconButton({load(book.source,book.id)},enabled=idle && enabled){
                     Icon(Icons.Rounded.Refresh,t("Обновить","Refresh"),tint=accent)
@@ -246,8 +216,9 @@ fun Subscriptions(enabled:Boolean,filter:String,search:(String)->Unit) {
                                     Fit(r.protocol+(if(id in fav)"  ★" else ""),13,color=Iris,heavy=false)
                                 }
                             }
-                            Box(Modifier.heightIn(min=46.dp).clickable(enabled && idle){ping(listOf(r))},contentAlignment=Alignment.Center){
+                            Box(Modifier.heightIn(min=46.dp).clickable(enabled && idle && !r.datagramOnly){ping(listOf(r))},contentAlignment=Alignment.Center){
                                 if(ms!=null && ms>0)ResponseTime(ms)
+                                else if(r.datagramOnly)Fit("QUIC",12,color=Iris,heavy=false)
                                 else Fit(when{ms==null->t("Пинг","Ping");ms==0->"…";else->t("Нет связи","Timeout")},12,color=Iris,heavy=false)
                             }
                             Box{
@@ -271,9 +242,13 @@ fun Subscriptions(enabled:Boolean,filter:String,search:(String)->Unit) {
         }
     }
     Row(Modifier.fillMaxWidth().glass(18).border(1.dp,Iris,rounded(18)).clickable(enabled && idle){
-        error="";m.importBook=true
+        error="";m.add()
     }.padding(19.dp,15.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
         Icon(Icons.Rounded.Link,null,tint=accent)
-        Fit(t("Добавить подписку","Add subscription"),17)
+        Column(Modifier.weight(1f)){
+            Fit(t("Импорт сервера","Import server"),17)
+            Fit(t("Ссылка, подписка, QR-код или файл","Link, subscription, QR or file"),13,color=Iris,heavy=false)
+        }
+        Icon(Icons.Rounded.Add,null,tint=Iris)
     }
 }

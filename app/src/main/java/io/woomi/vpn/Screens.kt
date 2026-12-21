@@ -314,8 +314,8 @@ fun Confirm(s: Live) {
                 t("Выбранные приложения будут использовать сервер твоего провайдера. Проверка соединения и DNS используют Google и Cloudflare. Проверяем адрес выхода через ipify. Публичные узлы не используются.",
                   "Selected apps use your subscription provider. Checks and DNS use Google and Cloudflare. Exit checks use ipify. Public relays are excluded.")
                 else if (v.selected()?.shared == true)
-                t("WOOMI получит адреса из открытых списков GitHub и Shadowmere. Через выбранный узел пойдёт трафик приложений. Владелец узла может записывать твой IP и видеть незашифрованные данные. Используй только для тестов. DNS и проверка связи через Cloudflare и Google. Проверяем адрес выхода через ipify.",
-                  "WOOMI gets public relays from GitHub and Shadowmere. Operators may log your IP and see unencrypted app traffic. Use for testing only. DNS and connectivity checks use Cloudflare and Google. Exit checks use ipify.")
+                t("WOOMI получит адреса из открытых списков GitHub и Shadowmere. Через выбранный узел пойдёт трафик приложений. Владелец узла может записывать твой IP и видеть незашифрованные данные. DNS и проверка связи через Cloudflare и Google. Проверяем адрес выхода через ipify.",
+                  "WOOMI gets public relays from GitHub and Shadowmere. Operators may log your IP and see unencrypted app traffic. DNS and connectivity checks use Cloudflare and Google. Exit checks use ipify.")
                 else t(
                     "WOOMI направит выбранный трафик через твой сервер WireGuard. В режиме «Все» это весь интернет-трафик, кроме явных исключений. Для проверки через VPN отправляем HTTPS-запросы Google или Cloudflare. Адрес выхода проверяем через ipify. VPNBook сохраняет исходный IP и время подключения до недели. Не используй тестовые узлы для конфиденциальных данных.",
                     "WOOMI routes selected traffic through your WireGuard provider. All mode routes internet traffic except explicit exclusions. Checks use Google or Cloudflare HTTPS over the VPN. Exit checks use ipify. VPNBook retains your IP and connection time for up to a week. Avoid sensitive data on test nodes.",
@@ -523,10 +523,10 @@ fun Home(s: Live, rev: Int) {
                     Column(Modifier.weight(1f)){
                         Fit(placeTitle(name),17)
                         Fit(when{
-                            p?.imported==true->v.str("subProtocol")+"  ·  "+t("Моя подписка","My subscription")
+                            p?.imported==true->v.str("subProtocol")+"  ·  "+t("Мой сервер","My server")
                             s.relay.isNotBlank()->s.relay+"  ·  "+s.protocol
-                            auto->t("Публичные узлы  ·  Только для тестов","Public relays  ·  Testing only")
-                            p==null->t("Импорт профиля WireGuard","Import a WireGuard profile")
+                            auto->t("По скорости соединения","By connection speed")
+                            p==null->t("Ссылка, QR-код или файл","Link, QR code or file")
                             else->"WireGuard"
                         },13,color=Iris,heavy=false,min=10)
                     }
@@ -582,58 +582,102 @@ private fun StatusLock(on:Boolean,tint:Color){
 internal fun PulseSwitch(label:String,on:Boolean,waiting:Boolean,compact:Boolean,enabled:Boolean,click:()->Unit){
     val interaction=remember{MutableInteractionSource()}
     val pressed by interaction.collectIsPressedAsState()
-    val scale=animateFloatAsState(if(pressed).973f else 1f,tween(150),label="press")
+    val scale=animateFloatAsState(if(pressed).976f else 1f,tween(150),label="press")
     val origin=if(on)1f else 0f
     var drag by remember(on,waiting,enabled){mutableStateOf<Float?>(null)}
-    val shift=animateFloatAsState((drag?:origin)-origin,spring(dampingRatio=.88f,stiffness=340f),label="return")
+    val resting=if(waiting)0f else origin
+    val track=animateFloatAsState(drag?:resting,spring(dampingRatio=.92f,stiffness=275f),label="orbit")
     val currentClick by rememberUpdatedState(click)
     val description=if(waiting)t("Отменить подключение","Cancel connection") else label
-    val bg by animateColorAsState(if(on)Color(0xFF463771) else Color(0xFFFFCB91),tween(460),label="left")
-    val end by animateColorAsState(if(on)Color(0xFF292442) else Color(0xFFFF632C),tween(460),label="right")
-    val ink by animateColorAsState(if(on)Color.White else Color(0xFF0C0817),tween(460),label="symbol")
-    val h=if(compact)56.dp else 64.dp
-    val glow by animateColorAsState(if(on)Mint else Color(0xFFFF692D),tween(520),label="power glow")
-    val strength by animateFloatAsState(if(pressed || waiting).68f else if(on).24f else .40f,tween(230),label="halo")
-    Box(Modifier.fillMaxWidth().height(h).graphicsLayer { scaleX=scale.value;scaleY=scale.value }
-        .halo(glow,17.dp,strength).clip(CircleShape)
-        .background(Brush.linearGradient(listOf(bg,lerp(bg,end,.60f),end)))
+    val h=if(compact)60.dp else 68.dp
+    val glow by animateColorAsState(when{on->Mint;waiting->Lavender;else->Color(0xFFFF772F)},tween(420),label="power glow")
+    val bg by animateColorAsState(when{on->Color(0xFF203443);waiting->Color(0xFF352656);else->Color(0xFFFFCE96)},tween(420),label="dawn")
+    val end by animateColorAsState(when{on->Color(0xFF145F60);waiting->Color(0xFF4F3671);else->Color(0xFFFF6023)},tween(420),label="dusk")
+    val ink=if(on || waiting)Color.White else Color(0xFF210E1E)
+    val strength by animateFloatAsState(if(pressed || drag!=null).68f else if(on).31f else .42f,tween(220),label="halo")
+    Box(Modifier.fillMaxWidth().height(h).graphicsLayer{scaleX=scale.value;scaleY=scale.value}
+        .halo(glow,18.dp,strength).clip(CircleShape)
+        .background(Brush.linearGradient(listOf(bg,lerp(bg,end,.58f),end)))
         .drawWithCache{
-            val polish=Brush.verticalGradient(listOf(Color.White.copy(.24f),Color.Transparent,Color.Black.copy(.056f)))
-            val highlight=Brush.radialGradient(listOf(Color.White.copy(.25f),Color.Transparent),
-                Offset(size.width*.19f,-size.height*.47f),size.height*1.57f)
-            onDrawBehind{drawRect(polish);drawRect(highlight)}
+            val polish=Brush.verticalGradient(listOf(Color.White.copy(.22f),Color.Transparent,Color.Black.copy(.10f)))
+            val u=size.height
+            val r=u*.5f
+            val reach=size.width-u
+            val rays=Brush.radialGradient(listOf(Color.White.copy(.69f),glow.copy(.18f),glow.copy(0f)),Offset.Zero,u*1.85f)
+            val pen=Stroke(2.85.dp.toPx(),cap=StrokeCap.Round,join=StrokeJoin.Round)
+            val arrows=Path().apply{moveTo(-.043f*u,-.107f*u);lineTo(.043f*u,0f);lineTo(-.043f*u,.107f*u)}
+            val orbit=Path().apply{moveTo(0f,u*.66f);cubicTo(u*1.25f,-.48f*u,size.width-u*.6f,1.61f*u,size.width,.43f*u)}
+            onDrawBehind{
+                val x=r+reach*(drag?:track.value)
+                drawRect(polish)
+                drawPath(orbit,Color.White.copy(.20f),style=Stroke(1.dp.toPx()))
+                drawContext.canvas.save()
+                drawContext.canvas.translate(x,r)
+                drawCircle(rays,u*1.85f,Offset.Zero)
+                drawContext.canvas.restore()
+                if(!waiting){
+                    val sign=if(on)-1f else 1f
+                    val travel=abs((drag?:track.value)-origin)
+                    for(i in 0..2){
+                        val cx=(if(on)0f else size.width)-sign*u*(.86f-.153f*i)
+                        drawContext.canvas.save()
+                        drawContext.canvas.translate(cx,r)
+                        drawContext.canvas.scale(sign,1f)
+                        drawPath(arrows,ink.copy((.23f+i*.28f)*(1f-travel).coerceIn(0f,1f)),style=pen)
+                        drawContext.canvas.restore()
+                    }
+                }
+            }
         }
-        .border(1.2.dp,Brush.linearGradient(listOf(Color.White.copy(.80f),glow.copy(.63f),Color.White.copy(.48f))),CircleShape)
-        .semantics {stateDescription=description}
-        .pointerInput(on,waiting,enabled) {
-            if(enabled && !waiting) {
+        .border(1.25.dp,Brush.linearGradient(listOf(Color.White.copy(.84f),glow.copy(.7f),Color.White.copy(.48f))),CircleShape)
+        .semantics{stateDescription=description}
+        .pointerInput(on,waiting,enabled){
+            if(enabled && !waiting){
                 val range=(size.width-h.toPx()).coerceAtLeast(1f)
                 try {
                     detectHorizontalDragGestures(
                         onDragStart={drag=origin},onDragCancel={drag=null},
                         onDragEnd={
-                            val accepted=commitSwipe(on,drag ?: origin)
+                            val accepted=commitSwipe(on,drag?:origin)
                             drag=null
                             if(accepted)currentClick()
                         }
                     ){event,dx->
                         event.consume()
-                        drag=((drag ?: origin)+dx/range).coerceIn(0f,1f)
+                        drag=((drag?:origin)+dx/range).coerceIn(0f,1f)
                     }
-                }finally {drag=null}
+                }finally{drag=null}
             }
         }.clickable(interactionSource=interaction,indication=null,enabled=enabled,role=Role.Button,onClickLabel=description,onClick=click),
         contentAlignment=Alignment.Center){
-        Row(Modifier.fillMaxWidth().padding(horizontal=18.dp).graphicsLayer{
-            translationX=size.width*(if(drag==null)shift.value else (drag?:origin)-origin)*.19f
-        },horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
-            if(waiting)CircularProgressIndicator(Modifier.size(26.dp),color=ink,strokeWidth=2.5.dp)
-            else Box(Modifier.size(41.dp).background(if(on)Mint.copy(.14f) else Color.White.copy(.29f),CircleShape)
-                .border(.8.dp,Color.White.copy(.36f),CircleShape),contentAlignment=Alignment.Center){
-                Icon(Icons.Rounded.PowerSettingsNew,null,Modifier.size(29.dp),tint=if(on)Mint else ink)
+        // Let the label clear the moving satellite before it reaches the lettering.
+        val gap=if(waiting)8.dp else h+3.dp
+        Fit(label,if(compact)19 else 21,Modifier.fillMaxWidth().padding(start=if(waiting)h else gap,end=gap)
+            .graphicsLayer{
+                alpha=if(waiting)1f else (1f-abs((drag?:track.value)-origin)*4.8f).coerceIn(0f,1f)
+            },ink,min=12,align=TextAlign.Center)
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            val pos=if(waiting)0f else (drag?:track.value)
+            translationX=(size.width-size.height)*pos
+        }.padding(5.dp),contentAlignment=Alignment.CenterStart){
+            Box(Modifier.size(h-10.dp).background(Brush.linearGradient(listOf(Color(0xFF392544),Color(0xFF0E0B1B))),CircleShape)
+                .border(1.35.dp,Brush.linearGradient(listOf(Color.White,glow,glow.copy(.29f))),CircleShape),
+                contentAlignment=Alignment.Center){
+                if(waiting){
+                    CircularProgressIndicator(Modifier.fillMaxSize().padding(4.dp),color=glow,strokeWidth=2.dp)
+                    Icon(Icons.Rounded.Close,null,Modifier.size(24.dp),tint=Color.White)
+                }else{
+                    Canvas(Modifier.fillMaxSize()){
+                        val r=size.width*.5f
+                        drawCircle(Brush.radialGradient(listOf(glow.copy(.37f),Color.Transparent),center,r))
+                        drawArc(glow.copy(.67f),105f,128f,false,Offset(.11f*r,.11f*r),Size(1.78f*r,1.78f*r),style=Stroke(1.dp.toPx()))
+                        val c=Offset(r*1.62f,r*.37f)
+                        drawCircle(glow,.114f*r,c)
+                        drawCircle(Color.White,.054f*r,c)
+                    }
+                    Icon(Icons.Rounded.PowerSettingsNew,null,Modifier.size(h*.46f),tint=if(on)Mint else Color(0xFFFFBB7D))
+                }
             }
-            Spacer(Modifier.width(12.dp))
-            Fit(label,if(compact)20 else 22,Modifier.weight(1f,fill=false),ink,min=14)
         }
     }
 }
