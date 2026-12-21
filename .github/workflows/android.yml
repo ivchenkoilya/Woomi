@@ -45,7 +45,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends wireguard-tools
+          sudo apt-get install -y --no-install-recommends wireguard-tools dnsmasq-base
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -81,4 +81,4 @@ jobs:
         run: |
           sha256sum --check SHA256SUMS
           zip -j WOOMI-screens.zip screens/*.png
-          gh release create "v0.5.0-test.${GITHUB_RUN_NUMBER}" --target "$GITHUB_SHA" --prerelease --title "WOOMI VPN · ALIVE EDITION · 0.5.0" --notes "Android 11+ • Персональная тестовая сборка. Новый интерфейс и проверка туннеля. Собственный профиль обязателен для доверенного подключения. WOOMI ID требует настройки сервера и почты. Продажи выключены. Подпись предназначена только для тестов." WOOMI-VPN-0.5.0.apk SHA256SUMS WOOMI-screens.zip
+          gh release create "v0.5.0-alive" --target "$GITHUB_SHA" --prerelease --title "WOOMI VPN · ALIVE EDITION · 0.5.0" --notes "Android 11+ • Персональная тестовая сборка. Новый интерфейс и проверка туннеля. Собственный профиль обязателен для доверенного подключения. WOOMI ID требует настройки сервера и почты. Продажи выключены. Подпись предназначена только для тестов." WOOMI-VPN-0.5.0.apk SHA256SUMS WOOMI-screens.zip

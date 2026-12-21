@@ -59,7 +59,7 @@ class LocalTest {
         v.put("disclosure", true)
         v.put("fx",0)
         v.put("mode", 1)
-        v.put("apps", setOf("com.android.settings"))
+        v.put("apps", setOf("com.android.shell"))
         ctx.startActivity(
             Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
@@ -94,6 +94,39 @@ class LocalTest {
             assertTrue("No echo. $s", ok)
             assertTrue(s.rx > 0 && s.tx > 0 && s.hs > 0)
             assertEquals(Phase.LIMITED, s.phase)
+            // A second Android UID has to reach the private listener through the allow-list.
+            val shell=ins.uiAutomation.executeShellCommand("echo WOOMI | toybox nc -w 5 10.77.66.1 37911")
+            val line=android.os.ParcelFileDescriptor.AutoCloseInputStream(shell).bufferedReader().use{it.readLine()}
+            assertEquals("echo WOOMI",line)
+            if(args.getString("full")=="yes"){
+                ctx.command("stop")
+                Thread.sleep(1800)
+                v.put("mode",0)
+                val internet=config.replace("10.77.66.1/32","0.0.0.0/0")
+                    .replace("[Peer]","DNS = 10.77.66.1\n[Peer]")
+                v.save(internet,"CI full",id,null)
+                v.put("disclosure",true)
+                ctx.command("on")
+                for(attempt in 1..50){
+                    Thread.sleep(1000)
+                    if(state.value.phase==Phase.ONLINE)break
+                }
+                val live=state.value
+                val current=requireNotNull(ctx.cm.activeNetwork)
+                val link=ctx.cm.getLinkProperties(current)
+                println("full phase=${live.phase} rx=${live.rx} tx=${live.tx} reason=${live.reason} dns=${link?.dnsServers} routes=${link?.routes?.size}")
+                assertEquals(Phase.ONLINE,live.phase)
+                assertTrue(live.rx>0 && live.tx>0 && live.ip.isNotBlank())
+                assertTrue(ctx.cm.routeOk(current,setOf(InetAddress.getByName("10.77.66.1"))))
+                ctx.command("restart")
+                Thread.sleep(1200)
+                for(attempt in 1..35){
+                    Thread.sleep(1000)
+                    if(state.value.phase==Phase.ONLINE && state.value.since>live.since)break
+                }
+                assertEquals(Phase.ONLINE,state.value.phase)
+                assertTrue(state.value.since>live.since)
+            }
         } finally {
             ctx.command("stop")
             Thread.sleep(1500)

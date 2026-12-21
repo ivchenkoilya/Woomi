@@ -57,7 +57,6 @@ capture 04-night
 adb shell input tap 498 814
 sleep 0.2
 capture 05-idle
-adb shell input keyevent BACK
 adb shell input tap 770 2195
 sleep 3
 capture 06-statistics
@@ -88,7 +87,14 @@ echopid=$!
   done
 ) &
 peerpid=$!
-timeout 110 adb shell am instrument -w -e class io.woomi.vpn.LocalTest#kernelPeerEcho -e publicKey "$server" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/instrument.log
+# Only the temporary peer can use NAT. No public VPN directory is contacted.
+uplink=$(ip -4 route show default | awk 'NR==1{print $5}')
+sudo sysctl -w net.ipv4.ip_forward=1
+sudo iptables -t nat -A POSTROUTING -s 10.77.66.2/32 -o "$uplink" -j MASQUERADE
+sudo iptables -I FORWARD -i woomi0 -s 10.77.66.2/32 -o "$uplink" -j ACCEPT
+sudo iptables -I FORWARD -o woomi0 -d 10.77.66.2/32 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+sudo dnsmasq --conf-file=/dev/null --bind-interfaces --listen-address=10.77.66.1 --except-interface=lo --pid-file=/tmp/woomi-dns.pid
+timeout 160 adb shell am instrument -w -e full yes -e class io.woomi.vpn.LocalTest#kernelPeerEcho -e publicKey "$server" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/instrument.log
 sudo wg show woomi0 transfer | cut -f2-
 adb logcat -d -b crash | tail -35
 grep 'OK (1 test)' /tmp/instrument.log
