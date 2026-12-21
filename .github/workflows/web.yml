@@ -2,7 +2,7 @@ name: Website
 on:
   workflow_dispatch:
   push:
-    paths: ['web/**']
+    paths: ['web/**', 'supabase/**', '.github/workflows/web.yml']
 permissions:
   contents: read
 jobs:
@@ -23,9 +23,15 @@ jobs:
       - name: Exercise order lifecycle on disposable PostgreSQL
         run: |
           sudo systemctl start postgresql
-          sudo -u postgres psql -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role;'
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
           sudo -u postgres psql -v ON_ERROR_STOP=1 < inventory.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 < test.sql
+      - name: Check the WOOMI ID migration and independent users
+        run: |
+          sudo -u postgres psql -v ON_ERROR_STOP=1 < ../supabase/test-auth.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 < ../supabase/migrations/20261221014012_alive_id.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 < ../supabase/test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "set role service_role; select public.alive_api('catalog','{}');"
       - name: Test WebGL, Android viewport, help and WOOMI ID
         run: |
           python -m venv "$RUNNER_TEMP/qa"

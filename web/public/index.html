@@ -24,9 +24,9 @@
 <form id="login">
 <h2 id="welcome">Добро пожаловать</h2>
 <p class="muted" id="prompt">Один аккаунт для сайта и приложения</p>
-<label id="emailLabel">Электронная почта<input id="email" autocomplete="email" type="email" placeholder="name@example.com" required maxlength="254"></label>
+<label id="emailLabel">Электронная почта<input id="email" disabled autocomplete="email" type="email" placeholder="name@example.com" required maxlength="254"></label>
 <div id="verification" hidden><label>Код из письма<input id="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" aria-label="Шестизначный код"></label></div>
-<button type="submit" class="pay" id="submit">Продолжить</button>
+<button type="submit" class="pay" id="submit" disabled>Продолжить</button>
 <div class="row" id="again" hidden><button type="button" id="change">Изменить email</button><button type="button" id="resend">Отправить ещё</button></div>
 <p class="small"><a href="/privacy.html">Конфиденциальность</a> &nbsp; · &nbsp; <a href="/terms.html">Условия использования</a></p>
 </form>

@@ -28,7 +28,7 @@ addEventListener('hashchange',trouble)
 document.querySelector('[href="#trouble"]').onclick=()=>setTimeout(trouble,0)
 trouble()
 const login=$('#login'),mail=$('#email'),code=$('#otp'),alertBox=$('#alert')
-let pending=false,sent=false,user=null,until=Number(localStorage.getItem('retry')||0)
+let mailReady=false,pending=false,sent=false,user=null,until=Number(localStorage.getItem('retry')||0)
 const messages={smtp_off:'Отправка кодов пока отключена. VPN со своим профилем доступен без входа.',limited:'Слишком много попыток. Попробуй позже.',invalid:'Проверь адрес или запроси новый код.',session:'Войди заново.'}
 async function api(op,fields={}){
   const r=await fetch('/api/id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...fields})})
@@ -41,13 +41,13 @@ function line(target,tag,text){
 }
 function retry(){
   const seconds=Math.max(0,Math.ceil((until-Date.now())/1000))
-  $('#resend').disabled=pending||seconds>0
+  $('#resend').disabled=!mailReady||pending||seconds>0
   $('#resend').textContent=seconds?'Повтор через '+seconds+' с':'Отправить ещё'
-  $('#submit').disabled=pending||(!sent&&seconds>0)
+  $('#submit').disabled=!mailReady||pending||(!sent&&seconds>0)
   $('#submit').textContent=pending?'Проверяем…':sent?'Подтвердить':seconds?'Повтор через '+seconds+' с':'Продолжить'
 }
 function step(active){
-  sent=active;code.value='';code.required=active;mail.disabled=active
+  sent=active;code.value='';code.required=active;mail.disabled=active||!mailReady
   $('#welcome').textContent=active?'Проверьте почту':'Добро пожаловать'
   $('#prompt').textContent=active?mail.value:'Один аккаунт для сайта и приложения'
   $('#verification').hidden=$('#again').hidden=!active;$('#emailLabel').hidden=active
@@ -57,7 +57,7 @@ function step(active){
 }
 function profile(p){
   user=p;login.hidden=!!p;$('#account').hidden=!p
-  if(!p){step(false);mail.value='';$('#history').replaceChildren();$('#user').textContent='';return}
+  if(!p){step(false);if(!mailReady)alertBox.textContent=messages.smtp_off;mail.value='';$('#history').replaceChildren();$('#user').textContent='';return}
   $('#user').textContent=p.email
   $('#membership').textContent='WOOMI '+p.plan+' · '+({active:'активен',free:'бесплатный',expired:'истёк',revoked:'отозван'}[p.status]||p.status)+(p.expires?' · '+p.expires.slice(0,10):'')
   $('#notice').textContent=p.notice?'Отключить напоминания':'Напоминать об окончании'
@@ -70,8 +70,8 @@ function profile(p){
   }
 }
 async function act(op){
-  if(pending)return
-  pending=true;retry();alertBox.textContent=''
+  if(pending||(!mailReady&&['send','verify'].includes(op)))return
+  pending=true;retry();if(op!=='profile')alertBox.textContent=''
   try{
     if(op==='verify'&&!localStorage.device)localStorage.device=crypto.randomUUID()
     const r=await api(op,op==='send'?{email:mail.value}:op==='verify'?{email:mail.value,code:code.value,device:localStorage.device}:
@@ -79,6 +79,7 @@ async function act(op){
     if(op==='send'){
       localStorage.retry=until=Date.now()+60000;step(true)
     }else if(r.profile){
+      alertBox.textContent=''
       if(op==='verify'){step(false);window.dispatchEvent(new Event('woomi-success'))}
       profile(r.profile)
     }else profile(null)
@@ -100,7 +101,10 @@ setInterval(()=>{if(user&&!document.hidden)act('profile')},60000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!sent)act('profile')})
 act('profile')
 api('catalog').then(c=>{
-  if(!c.ready&&!user)alertBox.textContent=messages.smtp_off
+  mailReady=c.ready===true
+  mail.disabled=!mailReady||sent
+  retry()
+  if(!mailReady&&!user)alertBox.textContent=messages.smtp_off
   for(const plan of c.plans){
     const row=line($('#pricing'),'div','');row.className='row'
     line(row,'b','WOOMI '+plan.code)

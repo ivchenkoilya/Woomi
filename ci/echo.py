@@ -1,6 +1,6 @@
 import socket
 with socket.create_server(("10.77.66.1",37911)) as s:
-    s.settimeout(100)
+    s.settimeout(300)
     while True:
         c,addr=s.accept()
         with c:

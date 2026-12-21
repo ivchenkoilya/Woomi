@@ -99,9 +99,28 @@ sudo iptables -t nat -A POSTROUTING -s 10.77.66.2/32 -o "$uplink" -j MASQUERADE
 sudo iptables -I FORWARD -i woomi0 -s 10.77.66.2/32 -o "$uplink" -j ACCEPT
 sudo iptables -I FORWARD -o woomi0 -d 10.77.66.2/32 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 sudo dnsmasq --conf-file=/dev/null --bind-interfaces --listen-address=10.77.66.1 --except-interface=lo --pid-file=/tmp/woomi-dns.pid
-timeout 160 adb shell am instrument -w -e full yes -e class io.woomi.vpn.LocalTest#kernelPeerEcho -e publicKey "$server" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/instrument.log
+# Fail the internet check while the controlled peer is still alive.
+(
+  marker(){ adb exec-out run-as "$pkg" cat files/test-outage 2>/dev/null | grep -q '^block$'; }
+  for attempt in {1..135}; do
+    if marker; then
+      rule=(-i woomi0 -s 10.77.66.2/32 -j REJECT)
+      sudo iptables -I FORWARD "${rule[@]}"
+      echo "Blocked the test peer uplink"
+      for i in {1..72}; do marker || break; sleep 1; done
+      sudo iptables -D FORWARD "${rule[@]}"
+      echo "Restored the test peer uplink"
+      exit 0
+    fi
+    sleep 1
+  done
+  exit 1
+) &
+outagepid=$!
+timeout 275 adb shell am instrument -w -e outage yes -e full yes -e class io.woomi.vpn.LocalTest#kernelPeerEcho -e publicKey "$server" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/instrument.log
 sudo wg show woomi0 transfer | cut -f2-
 adb logcat -d -b crash | tail -35
 grep 'OK (1 test)' /tmp/instrument.log
+wait "$outagepid"
 timeout 115 adb shell am instrument -w -e class io.woomi.vpn.SwipeTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/swipe.log
 grep 'OK (1 test)' /tmp/swipe.log

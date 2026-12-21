@@ -122,6 +122,29 @@ class LocalTest {
                 assertEquals(Phase.ONLINE,live.phase)
                 assertTrue(live.rx>0 && live.tx>0 && live.ip.isNotBlank())
                 assertTrue(ctx.cm.routeOk(current,setOf(InetAddress.getByName("10.77.66.1"))))
+                // The host blocks only the test peer's forwarded traffic, preserving DNS,
+                // the VPN interface, local echo and the WireGuard handshake.
+                if (args.getString("outage")=="yes") {
+                    val marker=File(ctx.filesDir,"test-outage")
+                    marker.writeText("block")
+                    try {
+                        for (attempt in 1..65) {
+                            Thread.sleep(1000)
+                            if (state.value.phase==Phase.LOST) break
+                        }
+                        val lost=state.value
+                        assertEquals("VPN kept online without internet",Phase.LOST,lost.phase)
+                        assertEquals("",lost.ip)
+                        assertEquals(current,ctx.cm.activeNetwork)
+                    } finally { marker.delete() }
+                    for (attempt in 1..40) {
+                        Thread.sleep(1000)
+                        if (state.value.phase==Phase.ONLINE) break
+                    }
+                    assertEquals(Phase.ONLINE,state.value.phase)
+                    assertEquals(live.since,state.value.since)
+                    assertTrue(state.value.rx>live.rx && state.value.tx>live.tx)
+                }
                 ctx.command("restart")
                 Thread.sleep(1200)
                 for(attempt in 1..35){
