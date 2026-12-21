@@ -39,8 +39,13 @@ capture(){
   adb exec-out screencap -p > "captures/$1.png"
 }
 adb shell am start -W -n "$pkg/io.woomi.vpn.MainActivity"
-sleep 9
-capture 00-welcome
+sleep 8
+for pass in {1..8}; do
+  capture 00-welcome
+  if (( $(stat -c%s captures/00-welcome.png) > 100000 )); then break; fi
+  sleep 2
+done
+test "$(stat -c%s captures/00-welcome.png)" -gt 100000
 # Use accessibility labels so a new layout cannot silently skip the tested screen.
 touch_label(){
   for attempt in {1..4}; do
@@ -86,14 +91,21 @@ adb shell input tap 822 220
 sleep 5
 capture 07-id
 adb uninstall "$pkg"
+adb shell wm size 720x1560
+adb shell wm density 280
 adb install -r app/build/outputs/apk/personal/debug/*.apk
 adb install -r app/build/outputs/apk/androidTest/personal/debug/*.apk
 adb shell appops set "$pkg" ACTIVATE_VPN allow
 adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+# Check the virtual radio before starting a real WireGuard handshake. Newer
+# emulator Wi-Fi can lack a route to the special host address (10.0.2.2).
+python3 -u ci/radio.py
+timeout 115 adb shell am instrument -w -e class io.woomi.vpn.SwipeTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/swipe.log
+grep 'OK (1 test)' /tmp/swipe.log
 umask 077
 echo "Create isolated WireGuard device"
 sudo ip link add dev woomi0 type wireguard
-trap 'kill "${echopid:-}" "${peerpid:-}" 2>/dev/null || true; sudo ip link del woomi0' EXIT
+trap 'kill "${echopid:-}" "${peerpid:-}" "${outagepid:-}" 2>/dev/null || true; sudo ip link del woomi0' EXIT
 sudo ip addr add 10.77.66.1/24 dev woomi0
 sudo sh -c 'wg genkey | wg set woomi0 listen-port 49983 private-key /dev/stdin'
 server=$(sudo wg show woomi0 public-key)
@@ -145,5 +157,3 @@ sudo wg show woomi0 transfer | cut -f2-
 adb logcat -d -b crash | tail -35
 grep 'OK (1 test)' /tmp/instrument.log
 wait "$outagepid"
-timeout 115 adb shell am instrument -w -e class io.woomi.vpn.SwipeTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/swipe.log
-grep 'OK (1 test)' /tmp/swipe.log

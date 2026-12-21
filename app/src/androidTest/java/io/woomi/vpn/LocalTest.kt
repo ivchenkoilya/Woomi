@@ -63,7 +63,7 @@ class LocalTest {
         Thread.sleep(2500)
         check(VpnService.prepare(ctx) == null) { "No emulator consent" }
         v.put("disclosure", true)
-        v.put("fx",2)
+        v.put("fx",1)
         v.put("mode", 1)
         v.put("apps", setOf("com.android.shell"))
         ctx.startActivity(

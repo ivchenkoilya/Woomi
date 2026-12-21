@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.ui.*
@@ -96,7 +97,8 @@ fun Welcome(){
                 Logo()
                 Text(" ID",fontFamily=Heavy,fontSize=26.sp,color=accent)
             }
-            Account(true, (this@BoxWithConstraints.maxHeight*.39f).coerceIn(178.dp,370.dp))
+            Text("A L I V E   E D I T I O N",color=soft,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
+            Account(true, (this@BoxWithConstraints.maxHeight*.40f).coerceIn(178.dp,390.dp))
         }
     }
 }
@@ -208,12 +210,12 @@ fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
         if(address.isNotEmpty()&&!welcome){
             Text(address,fontFamily=Heavy,fontSize=20.sp)
             Info(t("Локальный профиль · Почта не подтверждена. Синхронизация выключена.","Local profile · Email unverified. Sync off."))
-            Cell(t("Удалить адрес с телефона","Remove local address"),icon=Icons.Rounded.Logout,enabled=idle){run("forget")}
+            Cell(t("Удалить адрес с телефона","Remove local address"),icon=Icons.AutoMirrored.Rounded.Logout,enabled=idle){run("forget")}
         }
         if(address.isEmpty() || !deviceOnly || welcome){
         Text(if(sent)t("Проверьте почту","Check your email") else if(welcome)t("Привет, я Вуми!","Hi, I'm Woomi!") else t("Добро пожаловать","Welcome"),
             modifier=Modifier.fillMaxWidth(),textAlign=if(welcome)TextAlign.Center else TextAlign.Start,fontFamily=Heavy,fontSize=if(welcome)31.sp else 26.sp)
-        if(!sent)Text(if(deviceOnly)t("Введи почту для профиля на этом телефоне. Без кода и синхронизации.","Use email on this phone only. No code or sync.")
+        if(!sent)Text(if(deviceOnly)t("Создай профиль на этом телефоне. Почта останется здесь, код не нужен.","Use email on this phone only. No code or sync.")
             else t("Войди по коду из письма","Sign in with an email code"),Modifier.fillMaxWidth().padding(horizontal=8.dp),
             color=soft,textAlign=if(welcome)TextAlign.Center else TextAlign.Start,fontSize=14.sp,lineHeight=19.sp)
         if(sent){
@@ -239,7 +241,7 @@ fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
             }
         }else{
             OutlinedTextField(email,{email=it.take(254)},Modifier.fillMaxWidth(),enabled=idle,singleLine=true,
-                shape=rounded(20),label={Text("Email")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email))
+                shape=rounded(20),leadingIcon={Icon(Icons.Rounded.MailOutline,null)},label={Text(t("Электронная почта","Email"))},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email))
             val valid=idle && left==0 && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
             Button({run(if(deviceOnly)"device" else "send")},enabled=valid,contentPadding=PaddingValues(0.dp),
                 modifier=Modifier.fillMaxWidth().height(60.dp),shape=rounded(22),

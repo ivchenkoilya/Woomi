@@ -256,15 +256,17 @@ fun Screens(a: MainActivity, m: Model) {
             }
         last = s.phase
     }
+    // Read private state in composition. Reading it inside SideEffect doesn't subscribe
+    // this window to a text edit or to completion of the asynchronous profile load.
+    val secure = m.page==Page.ADD ||
+        ((m.page==Page.PROFILE || m.welcoming && m.page==Page.HOME) && m.privateProfile) ||
+        v.yes("lock") || v.yes("blockShots")
     SideEffect {
         WindowCompat.getInsetsController(a.window, a.window.decorView).apply {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
         }
-        if (
-            m.page==Page.ADD || (m.page==Page.PROFILE || m.welcoming && m.page==Page.HOME) && m.privateProfile || v.yes("lock") || v.yes("blockShots")
-        )
-            a.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if(secure) a.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else a.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
     CompositionLocalProvider(

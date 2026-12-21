@@ -147,7 +147,7 @@ struct Studio{
         .rz(side*(-.235f*error+.116f*victory)).ry(side*.163f).scale(1-.372f*snug,(1-.452f*snug-.25f*victory+.07f*touch)*(1-.946f*blink),1-.251f*snug);
       draw(orb,eye.shift({0,0,-.051f}).scale(.228f,.255f,.16f),{.054f,.032f,.037f},0);
       draw(orb,eye.scale(.218f,.249f,.183f),{1,.932f,.815f},0);
-      Frame iris=eye.ry(eyeX*.36f-side*.296f).rx(-.08f-eyeY*.38f).shift({0,0,.165f});
+      Frame iris=eye.ry(eyeX*.32f-side*.25f).rx(-.055f-eyeY*.279f).shift({0,0,.165f});
       draw(orb,iris.scale(.128f,.146f,.053f),{.063f,.045f,.059f},3);
       bead(iris,{-.032f,.05f,.046f},{.034f,.034f,.012f},{1,.994f,.95f},4);
       bead(iris,{.038f,.006f,.049f},{.014f,.014f,.006f},{.84f,.81f,.82f},4);
