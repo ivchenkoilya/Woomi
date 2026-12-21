@@ -15,7 +15,13 @@ async function request(path:string,method:string,body?:unknown,token=admin,key=a
   const res=await fetch(project+path,{method,redirect:'error',signal:AbortSignal.timeout(8500),
     headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:body===undefined?undefined:JSON.stringify(body)})
-  if(!res.ok)throw res.status
+  if(!res.ok){
+    if(path==='/rest/v1/rpc/alive_api'&&res.status===400){
+      const problem=await res.json().catch(()=>null)
+      if(problem?.message==='session expired'||problem?.code==='P0002')throw 401
+    }
+    throw res.status
+  }
   return res.status===204?{}:JSON.parse((await res.text())||'{}')
 }
 const rpc=(op:string,p:object={})=>request('/rest/v1/rpc/alive_api','POST',{op,p})
@@ -49,7 +55,8 @@ Deno.serve(async req=>{
         await auth('otp',{email,create_user:true})
         return json({ok:true})
       }
-      session=await auth('verify',{email,token:b.code,type:'email'})
+      try{session=await auth('verify',{email,token:b.code,type:'email'})}
+      catch(status){if([400,401,403,422].includes(Number(status)))return failure(400);throw status}
     }else if(op==='refresh'){
       if(!b.refresh)return failure(401)
       session=await auth('token?grant_type=refresh_token',{refresh_token:b.refresh})
