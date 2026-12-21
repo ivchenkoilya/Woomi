@@ -327,8 +327,8 @@ fun ManagedServers(enabled:Boolean,query:String){
     if(nodes.isEmpty())Info(t("Проверенных серверов пока нет. Импортируй свой профиль.","No managed locations yet. Import your own configuration."))
     val visible=nodes.filter{ n->
         val code=n.optString("country")
-        (n.optString("city")+" "+code+" "+java.util.Locale("",code).getDisplayCountry(
-            if(v.ru)java.util.Locale("ru") else java.util.Locale.ENGLISH)).contains(query,true)
+        (n.optString("city")+" "+code+" "+java.util.Locale.forLanguageTag("und-$code").getDisplayCountry(
+            if(v.ru)java.util.Locale.forLanguageTag("ru") else java.util.Locale.ENGLISH)).contains(query,true)
     }
     visible.forEach{n->
         val country=n.getString("country")

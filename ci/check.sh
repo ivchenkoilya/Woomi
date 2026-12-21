@@ -163,7 +163,7 @@ sleep 5
 touch_label 'Статистика' 'Statistics'
 sleep 3
 capture 09-traffic
-adb shell input swipe 165 718 605 718 720
+adb shell input swipe 165 502 605 502 720
 sleep 1
 capture 10-interval
 grep 'OK (1 test)' /tmp/instrument.log

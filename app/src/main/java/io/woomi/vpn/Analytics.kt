@@ -13,10 +13,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import java.text.SimpleDateFormat
 import java.util.*
@@ -25,10 +23,20 @@ import kotlin.math.roundToInt
 // Keep rolling windows. A session ending exactly at a boundary belongs to one bucket.
 internal class TrafficWindow(history:List<Visit>, days:Int, end:Long) {
     val count=if(days==1)24 else days
-    val span=days*86400000L/count
-    val start=end-span*count
-    val visits=history.filter{it.date in start..end}
-    private val buckets=visits.groupBy { ((it.date-start)/span).toInt().coerceAtMost(count-1) }
+    // Calendar boundaries account for local 23/25-hour days. Day mode always spans 24 hours.
+    private val bounds=LongArray(count+1).also { times ->
+        val c=Calendar.getInstance().apply{timeInMillis=end}
+        for(i in count downTo 0){
+            times[i]=c.timeInMillis
+            c.add(if(days==1)Calendar.HOUR_OF_DAY else Calendar.DATE,-1)
+        }
+    }
+    fun stamp(index:Int)=Date(bounds[index])
+    val visits=history.filter{it.date in bounds.first()..end}
+    private val buckets=visits.groupBy {
+        val pos=bounds.binarySearch(it.date)
+        (if(pos<0)-pos-2 else pos).coerceIn(0,count-1)
+    }
     fun entries(i:Int)=if(i<0)visits else buckets[i].orEmpty()
     val values=List(count){i->entries(i).sumOf{it.up+it.down}}
     fun at(fraction:Float)=(fraction.coerceIn(0f,1f)*(count-1)).roundToInt()
@@ -39,13 +47,13 @@ private fun formatVolume(value:Long,ru:Boolean):String{
     var count=value.toDouble()
     var i=0
     while(count>=1024 && i<4){i++;count/=1024}
-    return String.format(if(ru)Locale("ru") else Locale.ENGLISH,when{ i==0->"%.0f %s";count>=100->"%.1f %s";else->"%.2f %s"},count,units[i])
+    return String.format(if(ru)Locale.forLanguageTag("ru") else Locale.ENGLISH,when{ i==0->"%.0f %s";count>=100->"%.1f %s";else->"%.2f %s"},count,units[i])
 }
 
 @Composable
 fun Analytics(history:List<Visit>){
     val ru=LocalModel.current.v.ru
-    val locale=if(ru)Locale("ru") else Locale.ENGLISH
+    val locale=if(ru)Locale.forLanguageTag("ru") else Locale.ENGLISH
     var days by remember{mutableIntStateOf(7)}
     var chosen by remember(days){mutableIntStateOf(-1)}
     var now by remember{mutableLongStateOf(System.currentTimeMillis())}
@@ -68,7 +76,7 @@ fun Analytics(history:List<Visit>){
     val warm=accent
     val date=remember(locale){SimpleDateFormat("d MMM",locale)}
     val hour=remember(locale){SimpleDateFormat("HH:mm",locale)}
-    fun stamp(i:Int)=Date(data.start+data.span*i)
+    fun stamp(i:Int)=data.stamp(i)
     val label=when{
         chosen<0 && days==1->t("24 часа","24 hours")
         chosen<0->date.format(stamp(0))+" – "+date.format(stamp(data.count-1))
@@ -193,7 +201,7 @@ private fun TrafficCurve(data:TrafficWindow,days:Int,chosen:Int,ink:Color,violet
         val count=if(few)3 else if(days==7)7 else 5
         repeat(count){k->
             val i=(points.lastIndex*k.toFloat()/(count-1)).roundToInt()
-            Text(axis.format(Date(data.start+i*data.span)).replaceFirstChar{it.uppercaseChar()},color=Iris,
+            Text(axis.format(data.stamp(i)).replaceFirstChar{it.uppercaseChar()},color=Iris,
                 fontSize=12.sp,maxLines=1,modifier=Modifier.clickable{select(if(chosen==i)-1 else i)})
         }
     }

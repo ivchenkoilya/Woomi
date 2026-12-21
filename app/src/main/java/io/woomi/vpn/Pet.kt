@@ -2,6 +2,10 @@ package io.woomi.vpn
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import android.view.Surface
 import android.hardware.*
 import android.media.*
 import android.opengl.GLSurfaceView
@@ -126,7 +130,14 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
             bmp.recycle()
         }
     }
-    override fun onSurfaceChanged(gl:GL10?,w:Int,h:Int){sw=w;sh=h}
+    fun matchDisplay(){
+        // Hint only. Adaptive-refresh devices always retain the final rate decision.
+        val target=when{!animate->0f;detail>=3->120f;detail==1->30f;else->60f}
+        if(holder.surface.isValid)runCatching{
+            holder.surface.setFrameRate(target,Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+        }
+    }
+    override fun onSurfaceChanged(gl:GL10?,w:Int,h:Int){sw=w;sh=h;matchDisplay()}
     override fun onDetachedFromWindow(){
         listen(false)
         queueEvent{if(scene!=0L){destroyScene(scene,true);glDeleteTextures(4,textures,0);scene=0L}}
@@ -171,7 +182,15 @@ fun Pet(s:Live, modifier:Modifier) {
     val v=host.vault
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val scene=remember(host){Theatre(host)}
-    val saving=host.getSystemService(PowerManager::class.java).isPowerSaveMode
+    val power=remember(host){host.getSystemService(PowerManager::class.java)}
+    var saving by remember{mutableStateOf(power.isPowerSaveMode)}
+    DisposableEffect(host){
+        val receiver=object:BroadcastReceiver(){
+            override fun onReceive(context:Context,intent:Intent){saving=power.isPowerSaveMode}
+        }
+        host.registerReceiver(receiver,IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        onDispose{host.unregisterReceiver(receiver)}
+    }
     val fx=if(saving)minOf(1,v.num("fx",2)) else v.num("fx",2)
     val motion=(show || sky) && fx>0 && v.num("motion",100)>0 && ValueAnimator.areAnimatorsEnabled()
     val bg=MaterialTheme.colorScheme.background
@@ -205,7 +224,7 @@ fun Pet(s:Live, modifier:Modifier) {
         }
         val observer=LifecycleEventObserver{_,event->
             when(event){
-                Lifecycle.Event.ON_RESUME->{scene.onResume();scene.listen(true);if(motion)clock.postFrameCallback(loop) else scene.requestRender()}
+                Lifecycle.Event.ON_RESUME->{scene.onResume();scene.listen(true);scene.matchDisplay();if(motion)clock.postFrameCallback(loop) else scene.requestRender()}
                 Lifecycle.Event.ON_PAUSE->{clock.removeFrameCallback(loop);scene.listen(false);scene.onPause()}
                 else->Unit
             }

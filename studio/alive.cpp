@@ -133,17 +133,54 @@ vec4 sampleEye(sampler2D art,vec2 center,vec2 radius,bool rightEye){
     if(r>1.36)return texture(art,uv);
     // Roll the textured eye around its centre, fixing its outside contour.
     float rim=1.-smoothstep(.39,.96,r);
-    vec2 gaze=eyes.xy*vec2(.145,-.155)*rim;
+    vec2 gaze=eyes.xy*vec2(.185,-.185)*rim;
     vec4 iris=texture(art,uv-gaze*radius/extent);
     float blink=max(eyes.z,rightEye?eyes.w:0.);
     if(blink<.001)return iris;
     // Texture for the lids comes from the same face just above each eye.
     vec4 lid=texture(art,(center+vec2(d.x*64.,-125.+d.y*28.))/extent);
-    float seam=d.y+.12*(1.-d.x*d.x)-.035;
-    float aperture=1.35*(1.-blink);
-    float close=smoothstep(aperture-.05,aperture+.015,abs(seam))*(1.-smoothstep(1.04,1.35,r));
+    float seam=d.y+.15*(1.-d.x*d.x)-.067;
+    float aperture=1.22*(1.-blink)*sqrt(max(.001,1.035-d.x*d.x));
+    float close=smoothstep(aperture-.075,aperture+.018,abs(seam))*smoothstep(0.,.18,blink)*(1.-smoothstep(1.04,1.35,r));
     lid.rgb*=.94-.52*(1.-smoothstep(.014,.068,abs(seam)));
     return mix(iris,lid,close);
+}
+// Project the raised sleeve around its shoulder as the elbow comes forward.
+// The second image supplies the uncovered drawcord. Keep one pair of eyes
+// through the turn by closing the lids while changing the eye plate.
+float sleeve(vec2 p, vec3 rgb){
+    vec2 q=p-vec2(905.,660.);
+    float palm=1.-smoothstep(.90,1.08,length(q/vec2(84.,83.)));
+    float fur=1.-smoothstep(.18,.55,rgb.r);
+    float thumb=(1.-smoothstep(21.,34.,distance(p,vec2(851.,645.))));
+    float tips=1.-smoothstep(60.,74.,distance(p,vec2(926.,650.)));
+    float hand=max(max(palm,thumb),tips)*fur;
+    float cuffY=740.+(p.x-912.)*.25-.004*(p.x-912.)*(p.x-912.);
+    float cuff=smoothstep(cuffY-28.,cuffY-10.,p.y);
+    float border=790.-.95*(p.y-710.);
+    float arm=smoothstep(border-12.,border+10.,p.x)*cuff;
+    float low=1.-smoothstep(103.,162.,length((p-vec2(826.,789.))*vec2(1.,.89)));
+    return clamp(max(hand,arm*low),0.,1.);
+}
+vec4 liftArm(vec2 p,vec4 a,vec4 b,float f){
+    vec2 pivot=vec2(820.,838.);
+    float angle=(1.-f)*2.53;
+    float c=cos(angle),s=sin(angle);
+    vec2 q=mat2(c,s,-s,c)*(p-pivot);
+    // Perspective foreshortening at the start of the lift.
+    float foreshorten=.63+.37*f;
+    vec2 axis=vec2(.427,-.904);
+    q+=axis*dot(axis,q)*(1./foreshorten-1.);
+    vec2 samplePos=pivot+q;
+    vec4 forearm=texture(hello,samplePos/extent);
+    float useArm=sleeve(samplePos,forearm.rgb)*smoothstep(.012,.13,f);
+    float reveal=smoothstep(570.,627.,p.x)*smoothstep(738.,807.,p.y);
+    float shoulder=1.-smoothstep(753.,805.,p.y);
+    float under=mix(f,smoothstep(.008,.15,f),reveal);
+    float cut=sleeve(p,b.rgb);
+    under=mix(under,0.,max(cut,shoulder)*smoothstep(721.,817.,p.x)*(1.-smoothstep(.85,1.,f)));
+    vec4 base=mix(a,b,under);
+    return forearm*useArm+base*(1.-forearm.a*useArm);
 }
 void main(){
     vec4 a=vec4(0.),b=vec4(0.);
@@ -157,7 +194,12 @@ void main(){
         b=sampleEye(hello,rightEye?vec2(662.,533.):vec2(475.,538.),
             rightEye?vec2(82.,87.):vec2(84.,90.),rightEye);
     }
-    pixel=mix(a,b,pose);
+    if(pose>.001 && pose<.999){
+        vec2 p=uv*extent;
+        float face=1.-smoothstep(1.,1.22,length((p-vec2(568.,535.))/vec2(192.,104.)));
+        float blend=mix(pose,smoothstep(.41,.59,pose),face);
+        pixel=(p.x>538. && p.y>450.)?liftArm(p,a,b,blend):mix(a,b,blend);
+    }else pixel=pose>.5?b:a;
 }
 )gl";
 GLuint program(const char* vs,const char* fs) {
@@ -234,7 +276,8 @@ struct Stage {
         glUniform4f(body,breath,a[1],a[2],a[18]);
         glUniform4f(arm,a[5],a[6],a[9],a[23]);
         glUniform3f(fit,height/aspect,height,a[14]);
-        glUniform4f(eyes,a[3],a[4],std::max(a[16],a[15]),a[17]);
+        float closed=std::clamp(1.58f-3.20f*std::abs(a[14]-.50f),0.f,1.f);
+        glUniform4f(eyes,a[3],a[4],std::max({a[16],a[15],closed}),a[17]);
         glUniform1f(pose,a[14]);
         glBindVertexArray(vao);
         glDrawElements(GL_TRIANGLES,count,GL_UNSIGNED_SHORT,nullptr);
