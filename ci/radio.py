@@ -6,22 +6,28 @@ import threading
 
 
 def adb(*args, data=None):
-    return subprocess.run(['adb', 'shell', *args], input=data, timeout=12, capture_output=True)
+    try:
+        subprocess.run(['adb', 'shell', *args], input=data, timeout=7, capture_output=True)
+    except subprocess.TimeoutExpired:
+        # nc -w bounds connection setup, not the wait for a UDP response.
+        # The listener records actual delivery independently of adb exit.
+        print('Diagnostic command timed out, checking packet receipt')
 
 
 def route_available(listener):
-    listener.settimeout(1)
+    listener.settimeout(4)
     arrived = threading.Event()
     def monitor():
         try:
-            data, _ = listener.recvfrom(64)
+            data, source = listener.recvfrom(64)
             if data.startswith(b'woomi-local'):
                 arrived.set()
+                listener.sendto(b'ack',source)
         except TimeoutError:
             pass
     watch = threading.Thread(target=monitor)
     watch.start()
-    adb('toybox', 'nc', '-u', '-w', '2', '10.0.2.2', str(listener.getsockname()[1]), data=b'woomi-local\n')
+    adb('toybox', 'timeout', '4', 'toybox', 'nc', '-u', '-w', '2', '10.0.2.2', str(listener.getsockname()[1]), data=b'woomi-local\n')
     watch.join()
     return arrived.is_set()
 
