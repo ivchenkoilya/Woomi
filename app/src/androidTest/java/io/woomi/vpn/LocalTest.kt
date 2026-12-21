@@ -95,8 +95,12 @@ class LocalTest {
             assertTrue(s.rx > 0 && s.tx > 0 && s.hs > 0)
             assertEquals(Phase.LIMITED, s.phase)
             // A second Android UID has to reach the private listener through the allow-list.
-            val shell=ins.uiAutomation.executeShellCommand("echo WOOMI | toybox nc -w 5 10.77.66.1 37911")
-            val line=android.os.ParcelFileDescriptor.AutoCloseInputStream(shell).bufferedReader().use{it.readLine()}
+            val shell=ins.uiAutomation.executeShellCommandRw("toybox nc -w 6 10.77.66.1 37911")
+            val writer=android.os.ParcelFileDescriptor.AutoCloseOutputStream(shell[1])
+            writer.write("WOOMI\n".toByteArray())
+            writer.flush()
+            val line=android.os.ParcelFileDescriptor.AutoCloseInputStream(shell[0]).bufferedReader().use{it.readLine()}
+            writer.close()
             assertEquals("echo WOOMI",line)
             if(args.getString("full")=="yes"){
                 ctx.command("stop")

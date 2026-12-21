@@ -154,6 +154,10 @@ fun Account(){
             }finally{busy=""}
         }
     }
+    var ready by remember{mutableStateOf<Boolean?>(null)}
+    LaunchedEffect(Unit){ready=runCatching{v.account("catalog").getBoolean("ready")}.getOrNull()}
+    SideEffect { a.vm.privateProfile=loading || profile!=null || sent || email.isNotEmpty() }
+    DisposableEffect(Unit){ onDispose { a.vm.privateProfile=true } }
     val user=profile
     val idle=busy.isEmpty()
     Box(Modifier.fillMaxWidth().height(if(user==null)192.dp else 140.dp)){
@@ -166,6 +170,7 @@ fun Account(){
     if(loading){LinearProgressIndicator(Modifier.fillMaxWidth());return}
     if(user==null){
         Text(if(sent)t("Проверьте почту","Check your email") else t("Добро пожаловать","Welcome"),fontFamily=Heavy,fontSize=26.sp)
+        if(ready==false)Info(t("Отправка кодов пока отключена. Для своих профилей вход не требуется.","Email delivery is off. Local profiles work without sign-in."))
         if(sent){
             Info(email)
             BasicTextField(code,{code=it.filter{c->c in '0'..'9'}.take(6)},enabled=idle,
@@ -191,14 +196,20 @@ fun Account(){
             OutlinedTextField(email,{email=it.take(254)},Modifier.fillMaxWidth(),enabled=idle,singleLine=true,
                 shape=rounded(20),label={Text("Email")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email))
             Action(t("Продолжить","Continue")+(if(left>0)" · $left s" else ""),
-                idle&&left==0&&android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()){run("send")}
+                ready!=false&&idle&&left==0&&android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()){run("send")}
         }
     }else{
         Text(user.optString("email"),fontFamily=Heavy,fontSize=20.sp)
         Info(t("В WOOMI с ","Joined ")+user.optString("created").take(10))
         if(offline)Info(t("Нет синхронизации. Показана сохранённая копия.","Offline. Showing cached data."))
         val expiry=if(user.isNull("expires"))"" else " · "+user.optString("expires").take(10)
-        Cell("WOOMI "+user.optString("plan"),user.optString("status")+expiry,Icons.Rounded.VerifiedUser){run("profile")}
+        val status=when(user.optString("status")){
+            "active"->t("Активна","Active")
+            "revoked"->t("Доступ отозван","Revoked")
+            "expired"->t("Срок истёк","Expired")
+            else->t("Бесплатный тариф","Free plan")
+        }
+        Cell("WOOMI "+user.optString("plan"),status+expiry,Icons.Rounded.VerifiedUser){run("profile")}
         Cell(t("Напоминать об окончании","Expiry notice"),checked=user.optBoolean("notice"),enabled=idle){run("notice")}
         for((key,title) in listOf("devices" to t("Устройства","Devices"),"events" to t("Входы и выходы","Sign-ins"),"payments" to t("Платежи","Payments"))){
             val rows=user.rows(key)

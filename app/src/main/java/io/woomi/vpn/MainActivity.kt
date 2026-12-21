@@ -39,6 +39,7 @@ enum class Page {
 
 class Model(app: Application) : AndroidViewModel(app) {
     val v = app.vault
+    var privateProfile by mutableStateOf(true)
     var page by mutableStateOf(Page.HOME)
     var importBook by mutableStateOf(false)
     var confirm by mutableStateOf("")

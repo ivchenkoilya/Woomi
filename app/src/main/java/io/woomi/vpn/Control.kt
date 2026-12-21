@@ -157,6 +157,7 @@ class Control : VpnService() {
                                 ) ?: saved
                             } else saved
                         if (saved.id != p.id) v.put("selected", p.id)
+                        if(!v.validLease(p.id))return@launch finish("expired")
                         val raw = v.config(p.id)
                         val conf = configured(raw, v, packageName)
                         var failures = 0
@@ -258,6 +259,11 @@ class Control : VpnService() {
             }
             val tick = SystemClock.elapsedRealtime()
             val networks = physical().toSet()
+            if (networks.isEmpty() && v.yes("retry",true)) {
+                proof?.cancel();proof=null;net=null;good=0;next=0
+                s=s.copy(phase=Phase.LOST,time=null,ip="",down=0,up=0)
+                publish(s);delay(1800);continue
+            }
             if (!eligible() && !s.always && !s.locked) {
                 publish(s.copy(phase = Phase.WAITING))
                 return

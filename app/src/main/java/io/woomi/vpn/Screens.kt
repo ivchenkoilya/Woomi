@@ -257,7 +257,7 @@ fun Screens(a: MainActivity, m: Model) {
             isAppearanceLightNavigationBars = !dark
         }
         if (
-            m.page==Page.ADD || m.page==Page.PROFILE || v.yes("lock") || v.yes("blockShots")
+            m.page==Page.ADD || m.page==Page.PROFILE && m.privateProfile || v.yes("lock") || v.yes("blockShots")
         )
             a.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else a.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -410,6 +410,8 @@ fun Home(s: Live, rev: Int) {
             "pool"->t("Серверы не ответили. Повтори поиск или смени сеть","No relay answered. Retry or switch networks")
             "directory"->t("Списки серверов недоступны. Проверь интернет","No directory available. Check your internet")
             "path"->t("Интернет через VPN недоступен. Повтори подбор","No internet through VPN. Try another relay")
+            "expired"->t("Доступ истёк. Обнови профиль WOOMI","Access expired. Refresh your WOOMI profile")
+            "timeout"->t("Не подтверждены DNS, адрес выхода или ответ сервера. Проверь профиль.","DNS, exit address or HTTPS check failed. Check the profile.")
             "network"->t("Проверь настройки сети","Check your network settings")
             else->t("Проверь профиль и сеть","Check your profile and network")
         }

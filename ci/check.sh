@@ -60,6 +60,11 @@ capture 05-idle
 adb shell input tap 770 2195
 sleep 3
 capture 06-statistics
+adb shell input keyevent BACK
+sleep 2
+adb shell input tap 822 220
+sleep 5
+capture 07-id
 adb uninstall "$pkg"
 adb install -r app/build/outputs/apk/personal/debug/*.apk
 adb install -r app/build/outputs/apk/androidTest/personal/debug/*.apk
