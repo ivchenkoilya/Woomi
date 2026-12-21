@@ -1,0 +1,30 @@
+name: WOOMI ID
+on:
+  workflow_dispatch:
+  push:
+    paths: ['supabase/**','web/api/id.js','integration/**','.github/workflows/identity.yml']
+permissions:
+  contents: read
+jobs:
+  local-auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: supabase/setup-cli@v3
+        with:
+          version: ^2
+      - name: Start isolated Auth, Mailpit, PostgREST and Edge Functions
+        run: |
+          printf '\n[auth.rate_limit]\nemail_sent = 20\n' >> supabase/config.toml
+          supabase start -x realtime,storage-api,imgproxy,postgres-meta,studio,logflare,vector,supavisor > "$RUNNER_TEMP/local-status"
+      - name: Verify email OTP and two independent sessions over loopback
+        run: node integration/email.mjs
+      - name: Remove ephemeral accounts and mail
+        if: always()
+        run: supabase stop --no-backup

@@ -2,7 +2,7 @@ name: Android
 on:
   workflow_dispatch:
   push:
-    paths-ignore: ["**.md", "docs/**", "web/**"]
+    paths: ["app/**", "studio/**", "bridge/**", "ci/**", "gradle/**", "gradlew*", "*.kts", "gradle.properties", ".github/workflows/android.yml"]
 permissions:
   contents: read
 jobs:
