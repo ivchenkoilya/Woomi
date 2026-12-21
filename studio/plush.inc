@@ -96,7 +96,7 @@ struct Studio{
     glViewport(0,0,w,h);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     float unit=min(w/3.42f,h/4.14f);
-    float jump=touch*.131f+.026f*pet+.064f*sin(t*2.48f)-.056f;
+    float jump=touch*.131f+.026f*pet+.037f*sin(t*2.50f)-.056f;
     auto mode=[&](GLuint p){
         glUseProgram(p);glUniform2f(glGetUniformLocation(p,"view"),unit*2.f/w,unit*2.f/h);
         glUniform1f(glGetUniformLocation(p,"mood"),linked);
@@ -106,8 +106,8 @@ struct Studio{
     float breath=sin(t*2.7f),twist=sin(t*3.1f);
     float snug=sat(pull*.76f+linked*.18f+busy*(.51f+.096f*twist));
     Frame root=Frame{}.shift({0,jump,0}).ry(yaw).rz(-sin(yaw)*.034f+.04f*wave);
-    Frame chest=root.shift({0,-1.29f,0}).scale(1,1+breath*.032f+touch*.016f,1).shift({0,1.29f,0});
-    auto alignHead=[&](Frame base){return base.shift({0,.472f,.015f}).rz(tilt+.119f*wave+.029f*twist+.04f*busy-.021f+.149f*pet*eyeX)
+    Frame chest=root.shift({0,-1.29f,0}).scale(1,1+breath*.021f+touch*.016f,1).shift({0,1.29f,0});
+    auto alignHead=[&](Frame base){return base.shift({0,.472f,.015f}).rz(tilt+.119f*wave+.019f*twist+.04f*busy-.021f+.149f*pet*eyeX)
         .ry(.081f*eyeX+.12f*busy*twist).rx(eyeY*-.078f+.12f*snug+.21f*bow-.09f*touch);};
     Frame head=alignHead(chest), collar=alignHead(Frame{});
     draw(body,chest,red);
@@ -123,7 +123,7 @@ struct Studio{
     draw(orb,badge.scale(.119f,.119f,.027f),cream,7);
     draw(ring,badge.scale(.115f,.115f,.067f),{.97f,.57f,.228f},5);
     for(float side:{-1.f,1.f}){
-        auto boot=root.shift({side*.521f,-1.168f+.029f*sin(t*2.5f+side),.54f}).rz(-side*.33f+.051f*twist);
+        auto boot=root.shift({side*.521f,-1.168f+.014f*sin(t*2.5f+side),.54f}).rz(-side*.33f+.030f*twist);
         draw(foot,boot.scale(.309f,.357f,.351f),fur,2);
         V pad{.293f,.199f,.202f};
         draw(orb,boot.shift({0,-.067f,.328f}).scale(.135f,.102f,.038f),pad,2);
@@ -164,8 +164,8 @@ struct Studio{
       float hi=side>0?wave:0;
       float tug=sat(.96f*pull*(1.f-.81f*max(0.f,-side*sidePull))+.77f*busy+.32f*linked);
       float gripX=.294f+.578f*tug+.031f*twist;
-      V grip{side*gripX,-.446f+.149f*tug-.16f*pull*max(0.f,side*sidePull)+.048f*breath+.037f*sin(t*2.49f+side*1.86f),1.055f-.065f*tug};
-      V paw=mix(grip,V{side*(1.106f+.151f*sin(t*10)),.35f+.053f*breath,.702f},hi);
+      V grip{side*gripX,-.446f+.149f*tug-.16f*pull*max(0.f,side*sidePull)+.028f*breath+.022f*sin(t*2.49f+side*1.86f),1.055f-.065f*tug};
+      V paw=mix(grip,V{side*(1.106f+.104f*sin(t*7.6f)),.35f+.053f*breath,.702f},hi);
       V elbow={side*(.76f+.182f*tug+.09f*hi),-.48f+.215f*hi,.43f};
       V axis=(elbow-paw).unit();
       V across=axis.cross({0,1,0}).unit();
@@ -179,7 +179,7 @@ struct Studio{
       // The unheld cord drops while the right paw waves.
       V bend=grip+V{0,0,.032f};
       bend=mix(bend,V{start.x+side*.065f,-.411f,1.025f},hi);
-      V end=bend+V{side*(.022f-.062f*tug)+.068f*sin(3.1f*t+side*.7f)+.124f*hi,
+      V end=bend+V{side*(.022f-.062f*tug)+.046f*sin(3.1f*t+side*.7f)+.124f*hi,
           -.415f+.108f*tug+.023f*twist,.133f};
       rope(chest,start,start+V{side*.03f,-.088f,.112f},bend+V{-side*.082f,.11f,.0f},bend);
       rope(chest,bend,bend+V{side*.042f,-.112f,.013f},end+V{-.026f*twist,.13f,.019f},end);

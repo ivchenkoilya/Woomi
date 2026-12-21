@@ -29,15 +29,15 @@ jobs:
             bridge/go.sum
       - run: ./gradlew :app:testPersonalDebugUnitTest :app:assemblePersonalPreview :app:assembleCommercialDebug :app:assemblePersonalDebug :app:assemblePersonalDebugAndroidTest
       - run: |
-          cp app/build/outputs/apk/personal/preview/*.apk WOOMI-VPN-0.5.0.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose WOOMI-VPN-0.5.0.apk
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 WOOMI-VPN-0.5.0.apk
-          sha256sum WOOMI-VPN-0.5.0.apk > SHA256SUMS
+          cp app/build/outputs/apk/personal/preview/*.apk WOOMI-VPN-0.5.1.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose WOOMI-VPN-0.5.1.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 WOOMI-VPN-0.5.1.apk
+          sha256sum WOOMI-VPN-0.5.1.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: WOOMI-Android
           path: |
-            WOOMI-VPN-0.5.0.apk
+            WOOMI-VPN-0.5.1.apk
             SHA256SUMS
       - name: Prepare disposable emulator host
         run: |
@@ -81,4 +81,4 @@ jobs:
         run: |
           sha256sum --check SHA256SUMS
           zip -j WOOMI-screens.zip screens/*.png
-          gh release create "v0.5.0-alive" --target "$GITHUB_SHA" --prerelease --title "WOOMI VPN · ALIVE EDITION · 0.5.0" --notes "Android 11+ • Персональная тестовая сборка. Новый интерфейс и проверка туннеля. Локальный профиль по email без подтверждения. Автовыбор сторонних узлов только для тестов. Используйте свой профиль для доверенного подключения. Отправка кодов WOOMI ID выключена до настройки SMTP. Серверов WOOMI пока нет. Продажи выключены. Подпись предназначена только для тестов." WOOMI-VPN-0.5.0.apk SHA256SUMS WOOMI-screens.zip
+          gh release create "v0.5.1-alive" --target "$GITHUB_SHA" --prerelease --title "WOOMI VPN · ALIVE EDITION · 0.5.1" --notes "Android 11+ • Персональная тестовая сборка. Плавное движение Вуми, мягкий ворс и интерактивный график трафика. Устанавливается рядом с 0.5.0. Локальный профиль по email без подтверждения. Автовыбор сторонних узлов только для тестов. Используйте свой профиль для доверенного подключения. Отправка кодов WOOMI ID выключена до настройки SMTP. Серверов WOOMI пока нет. Продажи выключены. Подпись предназначена только для тестов." WOOMI-VPN-0.5.1.apk SHA256SUMS WOOMI-screens.zip

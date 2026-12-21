@@ -111,8 +111,10 @@ void main(){
     float fiber=texture(fibres,uv*(fleece?.56:.42)).r;
     float side=texture(fibres,uv2*(fleece?.67:.59)).r;
     float height=mix(fiber,side,smoothstep(.54,.96,abs(N.x)));
-    float ridges=(height-.5)*1.12;
-    vec3 nap=normalize(N-vec3(dFdx(height),dFdy(height),0.)*.83);
+    // Velvet absorbs diffuse light. Only the hoodie carries the fabric relief.
+    height=.5+(height-.5)*(fleece?.58:.17);
+    float ridges=(height-.5)*.82;
+    vec3 nap=normalize(N-vec3(dFdx(height),dFdy(height),0.)*.58);
     float scatter=pow(max(0.,1.-abs(dot(nap,eye))),2.);
     float sheen=pow(max(0.,dot(nap,normalize(vec3(-.19,.9,.64)))),4.);
     float bounce=.5+.5*dot(nap,L);
@@ -121,8 +123,8 @@ void main(){
     c+=mix(vec3(.35,.145,.057),vec3(.58,.42,.93),smoothstep(-.66,.94,N.x))*scatter*(.36+.65*lit);
     c+=vec3(.13,.11,.12)*smoothstep(.32,.9,lit)*(.21+height*.56);
     if(!fleece){
-       c*=.61;
-       c+=vec3(.17,.107,.15)*smoothstep(.5,.86,height)*(.34+lit);
+       c*=.56;
+       c+=vec3(.054,.039,.048)*smoothstep(.49,.72,height)*(.34+lit);
     }else{
        c=mix(c,vec3(1.,.56,.24),.21*sheen);
        c+=vec3(.015,.03,.08)*max(0.,N.x);
@@ -374,24 +376,27 @@ bool highResFleece(void* manager){
  return data && glGetError()==GL_NO_ERROR;
 }
 void yarnMap(){
- constexpr int N=256;
- vector<unsigned char> map(N*N*3);
+ // A single-channel, non-periodic nap for low-memory and battery saver modes.
+ constexpr int N=512;
+ vector<unsigned char> map(N*N);
  unsigned seed=4444;
+ auto noise=[&](){seed=1664525u*seed+1013904223u;return (seed>>8)/16777216.f-.5f;};
  for(int y=0;y<N;y++)for(int x=0;x<N;x++){
-    seed=1664525u*seed+1013904223u;
-    float noise=(seed>>16)/65535.f-.5f;
-    float a=tau*x/N,b=tau*y/N;
-    float loop=abs(sin(a*7));
-    float strand=cos(b*18+loop*3.2f+.25f*sin(a*19+b*7));
-    float thread=sin(b*54+loop*9.6f);
-    int k=(y*N+x)*3;
-    map[k]=255*sat(.49f+.236f*strand+.128f*thread+.11f*loop+.37f*noise);
-    map[k+1]=255*sat(.5f+.31f*sin(87*a+3*cos(5*b+27*a)+sin(11*b+19*a))+.4f*noise);
-    map[k+2]=255*sat(.5f+noise);
+    float u=tau*x/N,v=tau*y/N;
+    float wool=11*sin(4*u+11*v+sin(17*u+v))+7*cos(16*u-13*v+cos(11*u));
+    map[y*N+x]=(unsigned char)(124+wool+88*noise());
+ }
+ for(int i=0;i<28000;i++){
+    int x=(int)((noise()+.5f)*N),y=(int)((noise()+.5f)*N);
+    float tilt=noise(),tone=92*noise();
+    for(int j=1;j<6;j++){
+       auto &v=map[((y+j)&511)*N+((x+int(j*tilt))&511)];
+       v=(unsigned char)clamp(v+tone*sin(pi*j/6),0.f,255.f);
+    }
  }
  GLuint texture;
  glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);
- glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,N,N,0,GL_RGB,GL_UNSIGNED_BYTE,map.data());
+ glTexImage2D(GL_TEXTURE_2D,0,GL_R8,N,N,0,GL_RED,GL_UNSIGNED_BYTE,map.data());
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
  glGenerateMipmap(GL_TEXTURE_2D);

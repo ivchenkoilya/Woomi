@@ -1,9 +1,9 @@
 #!/bin/bash
 # Capture the installed, signed APK without any profile or traffic on screen.
 set -euo pipefail
-pkg=io.woomi.vpn.preview5
+pkg=io.woomi.vpn.preview51
 mkdir -p captures
-adb install -r WOOMI-VPN-0.5.0.apk
+adb install -r WOOMI-VPN-0.5.1.apk
 adb shell wm size 1080x2340
 adb shell wm density 420
 adb shell cmd uimode night no
@@ -157,3 +157,12 @@ sudo wg show woomi0 transfer | cut -f2-
 adb logcat -d -b crash | tail -35
 grep 'OK (1 test)' /tmp/instrument.log
 wait "$outagepid"
+# Reopen the app with the real test sessions saved by Control. No sample traffic.
+adb shell am start -W -n "$pkg/io.woomi.vpn.MainActivity"
+sleep 5
+adb shell input tap 512 1462
+sleep 3
+capture 09-traffic
+adb shell input swipe 165 718 605 718 720
+sleep 1
+capture 10-interval

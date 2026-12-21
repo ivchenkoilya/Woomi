@@ -64,6 +64,8 @@ class LocalTest {
         check(VpnService.prepare(ctx) == null) { "No emulator consent" }
         v.put("disclosure", true)
         v.put("fx",1)
+        v.put("welcomed",true)
+        v.put("lang","ru")
         v.put("mode", 1)
         v.put("apps", setOf("com.android.shell"))
         ctx.startActivity(

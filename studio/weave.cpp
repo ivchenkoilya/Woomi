@@ -15,8 +15,8 @@ int main(){
         float u=tau*x/N,v=tau*y/N;
         float loop=u*48+.25f*sin(3*v+u*5)+.11f*sin(15*v-9*u);
         float rise=v*68+2.65f*sqrt(.04f+.96f*powf(sin(loop*.5f),2))+.19f*sin(u*4-v*9);
-        float thread=cos(rise)*28+12*cos(3*rise+.45f*sin(loop))+10*cos(2*loop);
-        float fluff=12*sin(4*u+11*v+sin(17*u+v))+9*cos(16*u-13*v+cos(11*u));
+        float thread=cos(rise)*5+3*cos(3*rise+.45f*sin(loop))+2*cos(2*loop);
+        float fluff=8*sin(4*u+11*v+sin(17*u+v))+5*cos(16*u-13*v+cos(11*u));
         h[y*N+x]=byte(123+thread+fluff+46*(sample()-.5f));
     }
     // Strands combed downhill in loose clumps, with bent tips.

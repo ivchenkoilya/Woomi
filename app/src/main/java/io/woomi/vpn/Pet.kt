@@ -177,7 +177,7 @@ fun Pet(s:Live, modifier:Modifier) {
             override fun doFrame(time:Long){
                 val interval=when {
                     !motion && !scene.moving() -> 160_000_000L
-                    fx==1 -> 48_000_000L
+                    fx==1 -> 31_000_000L
                     fx>=3 || scene.moving() -> 15_000_000L
                     (scene.display?.refreshRate ?: 60f)<110f -> 0L
                     else -> 14_000_000L
