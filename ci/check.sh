@@ -155,8 +155,8 @@ outagepid=$!
 timeout 275 adb shell am instrument -w -e outage yes -e full yes -e class io.woomi.vpn.LocalTest#kernelPeerEcho -e publicKey "$server" "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/instrument.log
 sudo wg show woomi0 transfer | cut -f2-
 adb logcat -d -b crash | tail -35
-grep 'OK (1 test)' /tmp/instrument.log
-wait "$outagepid"
+# Keep the UI evidence even if an external probe later failed. The assertions
+# below are still mandatory for release.
 # Reopen the app with the real test sessions saved by Control. No sample traffic.
 adb shell am start -W -n "$pkg/io.woomi.vpn.MainActivity"
 sleep 5
@@ -166,3 +166,5 @@ capture 09-traffic
 adb shell input swipe 165 718 605 718 720
 sleep 1
 capture 10-interval
+grep 'OK (1 test)' /tmp/instrument.log
+wait "$outagepid"

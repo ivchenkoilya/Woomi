@@ -53,14 +53,19 @@ class Control : VpnService() {
     private var began = 0L
     private var hadPeer = false
     @Volatile private var expected = false
-    private val tunnel =
+    private var tunnel: Tunnel = newTunnel()
+
+    private fun newTunnel(): Tunnel =
         object : Tunnel {
             override fun getName() = "Woomi"
 
             override fun onStateChange(newState: Tunnel.State) {
+                val owner = this
                 if (newState == Tunnel.State.DOWN && !expected)
                     scope.launch {
-                        if (engine.getState(activeTunnel()) == Tunnel.State.DOWN) finish("revoked")
+                        // A delayed DOWN from the old service must never end its successor.
+                        if (owner === activeTunnel() && engine.getState(activeTunnel()) == Tunnel.State.DOWN)
+                            finish("revoked")
                     }
             }
         }
@@ -112,9 +117,14 @@ class Control : VpnService() {
                 publish(state.value, true)
                 return@launch
             }
+            val replacing = op == "restart" && backend.isInitialized() &&
+                engine.getState(tunnel) == Tunnel.State.UP
+            val oldNetwork = if (replacing) vpnNetwork() else null
             running?.cancel()
             proof?.cancel()
+            if (replacing) publish(state.value.copy(phase=Phase.STOPPING, ip="", time=null))
             shutdownTunnel()
+            if (replacing) tunnel = newTunnel()
             val wait = if (op == "pause") i?.getIntExtra("minutes", 0) ?: 0 else 0
             val until =
                 when {
@@ -126,6 +136,18 @@ class Control : VpnService() {
             running =
                 scope.launch {
                     try {
+                        if (replacing) {
+                            // GoBackend stops its Android service asynchronously. Allow its
+                            // destruction and the old TUN removal before starting a new one.
+                            publish(Live(Phase.STARTING), true)
+                            delay(650)
+                            if (oldNetwork != null) {
+                                for (attempt in 1..25) {
+                                    if (cm.getNetworkCapabilities(oldNetwork) == null) break
+                                    delay(100)
+                                }
+                            }
+                        }
                         if (until > System.currentTimeMillis()) {
                             publish(Live(Phase.PAUSED, resumeAt = until), true)
                             delay((until - System.currentTimeMillis()).coerceAtLeast(0))

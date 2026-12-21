@@ -159,8 +159,10 @@ class LocalTest {
                     Thread.sleep(1000)
                     if(state.value.phase==Phase.ONLINE && state.value.since>live.since)break
                 }
-                assertEquals(Phase.ONLINE,state.value.phase)
-                assertTrue(state.value.since>live.since)
+                val restarted=state.value
+                assertEquals("Restart failed: "+restarted.reason,Phase.ONLINE,restarted.phase)
+                assertTrue(restarted.since>live.since)
+                assertTrue(restarted.rx>0 && restarted.tx>0 && restarted.ip.isNotBlank())
             }
         } finally {
             ctx.command("stop")
