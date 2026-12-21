@@ -9,8 +9,8 @@ root=$PWD
 build(){
  local out="$root/app/src/personal/jniLibs/$1" target="$bin/${2}-linux-android30"
  mkdir -p "$out" "$root/app/src/main/jniLibs/$1"
- if test -f studio/alive.cpp; then
-   "$target-clang++" -std=c++17 -O3 -fvisibility=hidden -fPIC -shared -static-libstdc++ -Wl,-z,max-page-size=16384 studio/alive.cpp -lGLESv3 -landroid -llog -o "$root/app/src/main/jniLibs/$1/libstage.so"
+ if test -f studio/stage.cpp; then
+   "$target-clang++" -std=c++17 -O3 -fvisibility=hidden -fPIC -shared -static-libstdc++ -Wl,-z,max-page-size=16384 studio/stage.cpp -lGLESv3 -landroid -llog -o "$root/app/src/main/jniLibs/$1/libstage.so"
  fi
  (cd bridge && CGO_ENABLED=1 GOOS=android GOARCH=$3 CC="$target-clang" go build -trimpath -buildmode=c-shared -ldflags '-s -w -checklinkname=0 -extldflags=-Wl,-z,max-page-size=16384' -o "$out/librelay.so" .)
  rm -f "$out/librelay.h"

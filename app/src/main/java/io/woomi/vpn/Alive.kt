@@ -17,24 +17,23 @@ fun mood(phase: Phase, age: Float, tap: Float, inactive: Float): Mood = when {
     else -> Mood.IDLE
 }
 
-// Render thread only. Array indices are shared with Theatre_frame in studio/alive.cpp.
+// Render thread only. Array indices are shared with Theatre_frame in studio/plush.inc.
 class Alive(private val random: Random = Random.Default) {
     val a = FloatArray(25)
     private var t=0f
-    private var raised=0f
     private var last=Phase.OFF
     private var changed=0f
-    private var lookAt=1.15f
+    private var lookAt=1.55f
     private var lookStart=0f
     private var lookDuration=1f
-    private var fromX=0f
+    private var fromX=.34f
     private var fromY=0f
-    private var targetX=0f
+    private var targetX=.34f
     private var targetY=0f
     private var waveDuration=4.4f
     private var blinkAt=1.2f+random.nextFloat()*.7f
     private var waveAt=5.5f+random.nextFloat()*3.5f
-    private var gx=0f
+    private var gx=.34f
     private var gy=0f
     private var variant=0f
     private var previousTap=10f
@@ -87,36 +86,38 @@ class Alive(private val random: Random = Random.Default) {
         val glance=when {focus->x;worried->sin(age*(2.9f+variant));busy->gx*.32f;else->gx}
         val bow=when {sleep->1f;failed->.62f+variant*.2f;else->0f}
         a[0]=breath
-        follow(1,(glance*.19f+.071f*sin(t*.66f+offset))*amount,2.1f)
-        follow(2,(lean+.043f*sin(t*.79f)+.018f*cos(t*.45f)+if(focus)(variant-.5f)*.43f else 0f)*amount,2.6f)
+        follow(1,(glance*.085f+.052f*sin(t*.66f+offset))*amount,2.1f)
+        follow(2,(lean*.47f+.049f*sin(t*.79f)+.018f*cos(t*.45f)+if(focus)(variant-.5f)*.43f else 0f)*amount,2.6f)
         follow(3,glance*amount,if(focus)6f else 3.8f)
         follow(4,(when{focus->y+.3f;busy->-.36f;win->.42f;else->gy-bow*.62f})*amount,if(focus)6f else 3.8f)
         follow(5,amount*when {win->ease(age/.50f)*ease((1.24f-age)/.74f)*(1.2f+variant*.45f);focus->1.12f*ease(tap/.45f)*ease((1.02f-tap)/.57f);else->0f},10f)
         follow(6,if(busy).12f+.08f*sin(t*3) else 0f)
         follow(7,when {phase==Phase.ONLINE->1f;worried && a[7]>.14f->.14f;else->0f},1.65f)
         follow(8,if(busy)1f else 0f,4f)
-        follow(9,amount*when {win->1f;focus && variant>.54f->.8f;idle->.94f*wave;else->0f},3.6f)
-        // Blend the two photographed poses while the shoulders are moving.
-        val direction=if(phase==Phase.ONLINE)1f else -1f
-        raised=if(amount==0f) (if(direction>0)1f else 0f)
-            else (raised+direction*dt/.54f).coerceIn(0f,1f)
-        a[14]=ease(raised)
-        a[22]=amount
-        val waveTime=if(focus)tap else age
+        // Raise the forearm, rotate the wrist, then take the cord back.
+        // The head and torso have their own transforms and never use this envelope.
         val greet=when {
-            focus -> ease(tap/.40f)*ease((1.65f-tap)/.68f)
-            phase==Phase.ONLINE -> ease(age/.52f)*ease((3.18f-age)/.96f)
+            phase==Phase.ONLINE && age<4.3f -> ease((age-.14f)/1.14f)*ease((4.25f-age)/1.25f)
+            focus && variant>.50f -> ease(tap/.74f)*ease((1.65f-tap)/.73f)
+            idle -> wave
             else -> 0f
         }
-        val wrist=sin(5.05f*waveTime+variant)*.134f*greet+.025f*sin(t*.82f)+.054f*wave
-        follow(23,wrist*amount*a[14],14f)
+        follow(9,greet*amount,5.6f)
+        val handTime=when{
+            phase==Phase.ONLINE && age<4.3f -> age
+            focus -> tap
+            else -> t-waveAt
+        }
+        val wrist=sin(handTime*(4.15f+variant*.58f)+variant)*.254f
+        follow(23,wrist*a[9],9f)
+        a[22]=amount
         follow(15,if(sleep)1f else 0f,3f)
         a[16]=ease((t-blinkAt)/.14f)*ease((blinkAt+.34f-t)/.18f)*amount
         a[17]=if(focus && variant<=.54f)ease((tap-.43f)/.16f)*ease((.81f-tap)/.20f)*amount else 0f
         follow(18,bow)
         follow(19,if(win)amount else 0f)
         follow(20,if(failed)1f else 0f)
-        a[24]=if(background)a[2] else 0f
+        follow(24,if(background)lean*amount else 0f,2.85f)
         if(background)a[21]+=dt*amount*1.16f
     }
 }

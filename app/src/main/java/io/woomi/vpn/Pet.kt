@@ -9,9 +9,6 @@ import android.view.Surface
 import android.hardware.*
 import android.media.*
 import android.opengl.GLSurfaceView
-import android.opengl.GLES30.*
-import android.opengl.GLUtils
-import android.graphics.BitmapFactory
 import android.os.*
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -59,9 +56,8 @@ val LocalSounds = staticCompositionLocalOf<Feedback> { error("No sound context")
 class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEventListener {
     companion object { init { System.loadLibrary("stage") } }
     private external fun initScene(): Long
-    private external fun destroyScene(id:Long,current:Boolean)
+    private external fun destroyScene(id:Long)
     private external fun frame(id:Long,w:Int,h:Int,params:FloatArray)
-    private val textures=IntArray(4)
     @Volatile var mascot=true
     private var scene=0L
     private var sw=0
@@ -88,7 +84,7 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
     var react: (Int)->Unit = {}
     init {
         setEGLContextClientVersion(3)
-        setEGLConfigChooser(8,8,8,8,0,0)
+        setEGLConfigChooser(8,8,8,8,24,0)
         setRenderer(this)
         renderMode=RENDERMODE_WHEN_DIRTY
         isClickable=true
@@ -112,23 +108,8 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
     override fun onSensorChanged(e:SensorEvent){lean=(-e.values[0]*.026f).coerceIn(-.17f,.17f)}
     override fun onAccuracyChanged(s:Sensor?,i:Int){}
     override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?){
-        if(scene!=0L)destroyScene(scene,false)
+        if(scene!=0L)destroyScene(scene)
         scene=initScene()
-        val small=detail==1 || context.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
-        val options=BitmapFactory.Options().apply{inScaled=false;inSampleSize=if(small)2 else 1}
-        glGenTextures(4,textures,0)
-        intArrayOf(R.drawable.dusk,R.drawable.aurora,R.drawable.plush,R.drawable.hello).forEachIndexed { i,id ->
-            glActiveTexture(GL_TEXTURE0+i)
-            glBindTexture(GL_TEXTURE_2D,textures[i])
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR)
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR)
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE)
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)
-            val bmp=BitmapFactory.decodeResource(resources,id,options)
-            GLUtils.texImage2D(GL_TEXTURE_2D,0,bmp,0)
-            glGenerateMipmap(GL_TEXTURE_2D)
-            bmp.recycle()
-        }
     }
     fun matchDisplay(){
         // Hint only. Adaptive-refresh devices always retain the final rate decision.
@@ -140,7 +121,7 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
     override fun onSurfaceChanged(gl:GL10?,w:Int,h:Int){sw=w;sh=h;matchDisplay()}
     override fun onDetachedFromWindow(){
         listen(false)
-        queueEvent{if(scene!=0L){destroyScene(scene,true);glDeleteTextures(4,textures,0);scene=0L}}
+        queueEvent{if(scene!=0L){destroyScene(scene);scene=0L}}
         super.onDetachedFromWindow()
     }
     override fun onDrawFrame(gl:GL10?){

@@ -84,6 +84,8 @@ in vec3 world;
 in vec3 local;
 in float tone;
 uniform sampler2D fibres;
+uniform vec4 lid,span;
+uniform float shut;
 uniform vec4 dye;
 uniform float mood;
 out vec4 outColor;
@@ -93,6 +95,12 @@ float hash(vec3 p){
  return fract((p.x+p.y)*p.z);
 }
 void main(){
+ if(shut>0.){
+   float v=dot(lid,vec4(world,1.));
+   float u=dot(span,vec4(world,1.));
+   float aperture=(1.-shut)*.288;
+   if(abs(v+shut*(.026-1.24*u*u))>aperture)discard;
+ }
  vec3 N=normalize(normal);
  vec3 L=normalize(vec3(-.55,.9,.68));
  vec3 eye=normalize(vec3(-world.xy*.06,1.));
@@ -112,23 +120,26 @@ void main(){
     float side=texture(fibres,uv2*(fleece?.67:.59)).r;
     float height=mix(fiber,side,smoothstep(.54,.96,abs(N.x)));
     // Velvet absorbs diffuse light. Only the hoodie carries the fabric relief.
-    height=.5+(height-.5)*(fleece?.58:.17);
+    float napNoise=texture(fibres,uv*.279).r;
+    height=.5+(height-.5)*(fleece?.87:.44);
     float ridges=(height-.5)*.82;
     vec3 nap=normalize(N-vec3(dFdx(height),dFdy(height),0.)*.58);
     float scatter=pow(max(0.,1.-abs(dot(nap,eye))),2.);
     float sheen=pow(max(0.,dot(nap,normalize(vec3(-.19,.9,.64)))),4.);
     float bounce=.5+.5*dot(nap,L);
-    c*=.86+.19*bounce+.75*ridges;
-    c+=dye.rgb*.12*sheen;
-    c+=mix(vec3(.35,.145,.057),vec3(.58,.42,.93),smoothstep(-.66,.94,N.x))*scatter*(.36+.65*lit);
-    c+=vec3(.13,.11,.12)*smoothstep(.32,.9,lit)*(.21+height*.56);
+    c*=.84+.19*bounce+.88*ridges;
+    c+=dye.rgb*.074*sheen;
+    c+=mix(vec3(.35,.145,.057),vec3(.58,.42,.93),smoothstep(-.66,.94,N.x))*scatter*(.26+.42*lit);
+    c+=vec3(.065,.05,.04)*smoothstep(.32,.9,lit)*(.21+height*.56);
     if(!fleece){
-       c*=.56;
+       c*=.65;
        c+=vec3(.054,.039,.048)*smoothstep(.49,.72,height)*(.34+lit);
     }else{
        c=mix(c,vec3(1.,.56,.24),.21*sheen);
        c+=vec3(.015,.03,.08)*max(0.,N.x);
+       c*=mix(vec3(.84,.52,.38),vec3(1.),smoothstep(.20,.77,lit));
     }
+    c+=vec3(1.,.79,.59)*((napNoise-.49)*.17+(height-.5)*.18);
  }
  if(dye.a==7.){
     float r=length(local.xy);
@@ -140,15 +151,15 @@ void main(){
  }
  if(dye.a==3.){
     float d=length(local.xy);
-    float rays=sin(atan(local.y,local.x)*34.+4.*d);
-    c=mix(dye.rgb,vec3(.38,.183,.081)*(.92+.18*rays),smoothstep(.54,.8,d)*(1.-smoothstep(.81,.98,d)));
-    c+=vec3(.193,.135,.24)*smoothstep(.04,.68,local.y)+.29*pow(shine,19.)+.12*edge;
+    float rays=sin(atan(local.y,local.x)*51.+6.*d);
+    c=mix(dye.rgb,vec3(.49,.211,.093)*(.92+.18*rays),smoothstep(.56,.73,d)*(1.-smoothstep(.81,.98,d)));
+    c+=vec3(.193,.135,.24)*smoothstep(.04,.68,local.y)+.115*pow(shine,19.)+.12*edge;
  }
  if(dye.a==5.) c=dye.rgb*(.54+.52*lit)+vec3(1.,.86,.64)*(.83*pow(shine,20.)+.36*edge);
  if(dye.a==6.) c+=.16*pow(shine,6.);
  if(dye.a==4.) c=dye.rgb;
  if(dye.a<3.){
-   c+=mix(vec3(.51,.28,.21),vec3(.41,.37,.77),mood)*pow(glow,2.);
+   c+=mix(vec3(.51,.28,.21),vec3(.27,.87,.70),mood)*pow(glow,2.);
    c+=vec3(.10,.027,.016)*max(0.,-N.y);
  }
  outColor=vec4(c*tone*occ,1.);
@@ -161,109 +172,125 @@ precision highp float;
 in vec2 uv;
 uniform vec2 view;
 uniform vec3 base;
-uniform float mood;
-uniform float jump;
-uniform float clockTime;
+uniform float mood, jump, clockTime, fx, parallax;
 uniform vec3 emotion;
-uniform float fx;
-float noise21(vec2 a){vec3 z=fract(a.xyx*vec3(.1031,.11369,.13787));z+=dot(z,z.yzx+19.19);return fract((z.x+z.y)*z.z);}
-vec3 flecks(vec2 p,float scale,float t,vec3 c,float dark){
- vec2 a=p*scale+vec2(.13*t,-t);
- vec2 id=floor(a);
- float h=noise21(id);
- vec2 r=fract(a)-.18-.64*vec2(h,noise21(id+7.13));
- float d=length(r);
- float w=.021+.036*h;
- float l=.56+.44*cos(20.*h+t*8.);
- float k=(1.-smoothstep(w*.47,w,d)) + exp(-d*19.)*.48;
- if(h>.77) k+=max(0.,1.-abs(r.x*r.y)*630.-d*5.);
- return c*k*l*mix(.68,.95,dark)*smoothstep(.73,1.26,length(p));
-}
-vec3 moon(vec3 c,vec2 p,vec3 col,float r){
- vec2 q=p/r;
- float d=length(q);
- float z=sqrt(max(0.,1.-dot(q,q)));
- float tone=clamp(dot(vec3(q,z),normalize(vec3(-.6,.8,.54))),0.,1.);
- vec3 body=col*(.76+tone*.29)+vec3(.2,.14,.08)*tone*tone;
- vec2 ring=mat2(.91,.42,-.42,.91)*q;
- float k=abs(length(ring*vec2(1.,4.))-1.6);
- c=mix(c,body,1.-smoothstep(.96,1.025,d));
- return mix(c,vec3(1.,.844,.63),.88*(1.-smoothstep(.04,.18,k))*max(step(ring.y,0.),step(1.,d)));
-}
 out vec4 outColor;
+float hash(vec2 a){
+    vec3 z=fract(a.xyx*vec3(.1031,.11369,.13787));
+    z+=dot(z,z.yzx+19.19);
+    return fract((z.x+z.y)*z.z);
+}
+float ridge(float x){
+    float i=floor(x),f=fract(x);
+    return mix(hash(vec2(i,11.)),hash(vec2(i+1.,11.)),smoothstep(0.,1.,f));
+}
+float stars(vec2 p,float z,float t) {
+    vec2 a=p*z+vec2(.17*t,-.09*t);
+    vec2 cell=floor(a);
+    float h=hash(cell);
+    vec2 r=fract(a)-.17-.66*vec2(h,hash(cell+.21));
+    float d=length(r);
+    float life=.55+.45*cos(21.*h+t*(1.1+1.5*h));
+    float radius=(.011+.019*h)*(.64+.55*life);
+    float light=1.-smoothstep(radius*.28,radius+.006,d);
+    light+=.53*exp(-d*24.);
+    if(h>.84)light+=max(0.,1.-abs(r.x*r.y)*430.-d*6.);
+    return light*life;
+}
+vec3 comet(vec2 p,float time,float period,float salt){
+    float cycle=floor(time/period);
+    float seed=hash(vec2(cycle,salt));
+    float u=fract(time/period)*period;
+    if(u>2.65)return vec3(0.);
+    float speed=2.18+seed*.40;
+    float slope=.24+.27*seed;
+    vec2 origin=vec2(2.16,1.18+.60*hash(vec2(salt,cycle)));
+    vec2 r=p-origin+vec2(1.,slope)*speed*u;
+    vec2 d=normalize(vec2(1.,slope));
+    float x=dot(r,d),y=dot(r,vec2(-d.y,d.x));
+    float line=smoothstep(-.01,.008,x)*exp(-abs(y)*145.-max(x,0.)*3.5);
+    float core=exp(-length(r)*64.);
+    return (vec3(1.,.82,.66)*core*1.72+vec3(.91,.63,.93)*line*.93)*(1.-smoothstep(1.91,2.60,u));
+}
+vec3 saturn(vec3 c,vec2 p,float t) {
+    vec2 r=mat2(.925,.38,-.38,.925)*p;
+    float band=length(r*vec2(1.,4.6));
+    float ring=(1.-smoothstep(.011,.018,abs(band-.229)));
+    c+=vec3(.34,.115,.048)*exp(-5.8*length(p));
+    float l=length(p);
+    vec3 n=vec3(p/.139,sqrt(max(0.,1.-dot(p,p)/(.139*.139))));
+    float sun=clamp(dot(n,normalize(vec3(-.52,.79,.57))),0.,1.);
+    vec3 body=mix(vec3(.45,.105,.098),vec3(1.,.55,.16),sun)+vec3(.21,.15,.06)*sun*sun;
+    body+=.023*sin(74.*r.y+sin(r.x*5.+t*.34));
+    c=mix(c,body,1.-smoothstep(.134,.14,l));
+    if(r.y<0.||l>.138)c+=vec3(.43,.23,.105)*exp(-abs(band-.227)*38.);
+    return mix(c,vec3(1.,.807,.51),.96*ring*max(step(r.y,0.),step(.138,l)));
+}
 void main(){
- vec2 p=(uv*2.-1.)/view;
- float dark=step(base.r,.4);
- float d=length(p-vec2(.0,.08));
- float mask=smoothstep(.0,.17,min(uv.y,1.-uv.y));
- vec3 halo=mix(vec3(1.,.68,.54),vec3(.28,.155,.49),dark);
- halo=mix(halo,mix(vec3(.58,.65,1.),vec3(.082,.46,.446),dark),mood);
- halo=mix(halo,vec3(.43,.108,.194),emotion.y*.72);
- vec3 c=mix(base,halo,exp(-.51*d*d)*1.23);
- vec3 stroke=mix(vec3(1.,.99,.9),vec3(1.,.71,.56),dark);
- stroke=mix(stroke,vec3(.34,1.,.84),mood);
- float energy=clamp(mood+emotion.x*(.69+.17*cos(clockTime*5.)),0.,1.);
- float r=length((p-vec2(0.,.16))*vec2(1.,.93));
- if(fx>.5){
-    vec2 n=p*.91;
-    float t=clockTime*.34;
-    n+=vec2(.21*sin(t+n.y*2.),.24*cos(n.x*1.6-t));
-    float nebula=sin(n.x*2.3+n.y*1.88+t)+.42*cos(n.y*4.2-t*2.9+n.x*3.76)+.13*sin(n.x*9.1+n.y*7.1+2.*t);
-    float dust=exp(-abs(nebula)*2.75);
-    c+=mix(vec3(.27,.15,.54),vec3(.069,.48,.48),mood)*dust*.35;
-    float phase=mod(clockTime+2.,6.8);
-    vec2 track=p-vec2(1.89-2.66*phase,1.75-.86*phase);
-    track=mat2(.951,-.307,.307,.951)*track;
-    c+=vec3(1.,.78,.59)*(.92*exp(-length(track)*58.)+step(0.,track.x)*exp(-abs(track.y)*129.-track.x*3.5));
-    float theta=atan(p.y-.16,p.x);
-    float haloSweep=pow(.5+.5*cos(theta*2.-clockTime*1.9),5.);
-    c+=mix(vec3(.75,.39,1.),stroke,energy)*haloSweep*(.62*exp(-abs(r-1.54)*116.)+.18*exp(-abs(r-1.54)*12.));
- }
- float edge=abs(r-1.42);
- c+=stroke*(.043+.33*energy)*exp(-edge*8.);
- c+=stroke*energy*(.46*exp(-edge*154.)+.09*exp(-abs(r-1.51-.03*sin(clockTime*2.))*44.));
- if(emotion.z>.01)c+=emotion.z*flecks(p,4.2,clockTime*1.2,vec3(.62,1.,.86),dark)*2.;
- c=mix(c,stroke,(.06+.07*dark)*exp(-edge*205.));
- c+=stroke*.096*exp(-abs(r-1.55)*185.);
- if(mood>.01){
-    vec2 h=p-vec2(0.,.16);
-    float travel=clockTime*1.04;
-    float spark=length(h-vec2(cos(travel)*1.42,sin(travel)*1.52));
-    c+=mood*vec3(.42,1.,.83)*(exp(-spark*12.)+exp(-spark*46.));
- }
- vec2 q=vec2(p.x,(p.y+1.505)*6.8);
- float ring=length(q);
- c+=stroke*(.25*exp(-abs(ring-1.31)*40.)+.12*exp(-abs(ring-1.52)*24.));
- c=mix(c,stroke,.066*exp(-ring*ring*.63));
- float orb=length(vec2(q.x-1.31*cos(clockTime*1.51),q.y-1.31*sin(clockTime*1.51)));
- c+=stroke*(.38*exp(-orb*4.)+.82*exp(-orb*22.));
- float shadow=exp(-dot(q,q)*1.7);
- c=mix(c,vec3(.068,.028,.079),(.65+.33*dark)*shadow*(1.-jump*.65));
- if(fx>.5){
-   // Polar lights behind the character, without textures or a particle simulation on the UI thread.
-   float a=clockTime*.39;
-   float v=p.y-.34*sin(2.4*p.x+a)-.18*cos(p.x*3.1-a*1.6)+.06;
-   float curtain=.16+.045*cos(4.3*p.x+clockTime*.46);
-   vec3 tintA=mix(vec3(.49,.19,.59),vec3(.1,.57,.99),mood);
-   vec3 tintB=mix(vec3(.91,.27,.078),vec3(.34,.32,.96),mood);
-   float trail=exp(-abs(v)*4.3)*curtain+exp(-abs(v+.12)*22.)*.06;
-   c+=mix(tintA,tintB,.5+.5*sin(p.x*2.-a))*trail*(.51+dark);
-   vec2 track=p-vec2(0.,.16);
-   vec2 star=track-vec2(cos(a*1.7)*1.55,sin(a*1.7)*1.67);
-   c+=vec3(1.,.66,.35)*(.44*exp(-length(star)*14.)+exp(-length(star)*72.));
-   c+=mix(tintA,tintB,.5)*.32*exp(-abs(r-1.42-.035*sin(a*5.))*18.);
- }
- if (fx>.5){
-   vec3 tint=mix(vec3(.81,.324,.19),vec3(.98,.76,.58),dark);
-   c+=flecks(p,3.8,clockTime*.153,tint,dark);
-   if(fx>1.5)c+=flecks(p,6.8,clockTime*.243,vec3(.64,.62,1.),dark);
-   if(fx>2.5)c+=flecks(p,9.3,clockTime*.214,tint,dark)*.65;
-   c=moon(c,p-vec2(1.253+.10*cos(clockTime*.62),1.018+.129*sin(clockTime*.96)),vec3(.94,.384,.18),.138);
-   vec2 lilac=p-vec2(-1.34+.11*sin(clockTime*.52),-.37+.155*cos(clockTime*.88));
-   c=mix(c,vec3(.702,.568,.994)+.22*clamp((-lilac.x+lilac.y)*9.,0.,1.),1.-smoothstep(.063,.07,length(lilac)));
- }
-
- outColor=vec4(mix(base,c,mask),1.);
+    float t=clockTime;
+    vec2 p=(uv*2.-1.)/view;
+    float pan=.14*parallax;
+    p.x+=pan;
+    float edge=smoothstep(0.,.12,min(uv.y,1.-uv.y));
+    float horizon=exp(-abs(p.y+.75)*2.06);
+    vec3 violet=mix(vec3(.18,.088,.36),vec3(.08,.24,.35),mood);
+    vec3 c=vec3(.045,.034,.11)+violet*(horizon+.48*exp(-dot(p,p)*.52));
+    c+=vec3(.56,.32,.76)*horizon*horizon;
+    c+=vec3(.31,.04,.09)*emotion.y*horizon;
+    if(p.y>-.95){
+        // Interference of two independently moving curtains. No source plate.
+        float a=t*.37;
+        float x=p.x+.25*sin(a*.67+p.y);
+        float f=p.y-.45-.37*sin(1.93*x+a)-.18*cos(x*3.6-1.53*a);
+        float g=p.y-.48+.42*cos(1.95*x-a*.78)+.25*sin(4.6*x+a*.44);
+        float threads=.84+.12*sin(x*41.+sin(x*7.+a)*3.+a)+.04*sin(x*82.+a);
+        float pink=exp(-abs(f)*3.35)+.37*exp(-abs(f)*15.);
+        float curtain=exp(-abs(g)*3.86)*(.52+.48*smoothstep(-.1,.1,g))+.19*exp(-abs(g)*19.);
+        c+=vec3(.24,.084,.41)*pink*(.51+.25*cos(a+p.y)+.32*emotion.x);
+        c+=mix(vec3(.22,.149,.56),vec3(.058,.94,.66),mood)*curtain*threads*(.39+.66*mood);
+        c+=vec3(.78,.67,1.)*stars(p,4.65,t*.87);
+        if(fx>1.5)c+=vec3(.64,.72,1.)*stars(p+vec2(.37+pan,.51),7.46,t*1.34)*.78;
+        if(fx>2.5)c+=vec3(.99,.74,.59)*stars(p,9.9,t*.48)*.56;
+        if(fx>.5){
+            c+=comet(p,t+6.14,7.9,1.2);
+            if(fx>1.5)c+=comet(vec2(-p.x,p.y+.43),t+6.,11.7,3.6)*vec3(.67,.81,1.);
+        }
+        vec2 planet=p-vec2(1.36+.068*sin(.49*t),1.28+.076*cos(.61*t));
+        if(abs(planet.x)<.72&&abs(planet.y)<.68)c=saturn(c,planet,t);
+        vec2 moon=p-vec2(-1.32+.075*cos(t*.51),-.21+.072*sin(t*.74));
+        float r=length(moon);
+        c+=vec3(.18,.057,.32)*exp(-r*10.);
+        c=mix(c,vec3(.53,.28,.92)+vec3(.35,.39,.23)*clamp(.32+6.*(moon.y-moon.x),0.,1.),1.-smoothstep(.079,.085,r));
+    }
+    float field=length((p-vec2(.0,.02))*vec2(1.,.9));
+    float energy=clamp(mood+emotion.x*(.51+.34*sin(t*2.5)),0.,1.);
+    vec3 rim=mix(vec3(.53,.29,1.),vec3(.18,1.,.82),mood);
+    c+=rim*energy*(.12*exp(-abs(field-1.45)*9.)+.19*exp(-abs(field-1.45)*123.));
+    if(p.y<-.30){
+        // Three overlapping ridges with different parallax and distant lights.
+        for(int k=0;k<3;k++){
+            float i=float(k);
+            float x=p.x+pan*i+.029*sin(.18*t+i)+i*37.;
+            float h=-.99-.131*i+.16*abs(p.x)+.17*(ridge(x*2.)-.5)+.066*ridge(x*5.)+.029*ridge(x*14.);
+            vec3 land=mix(vec3(.092,.051,.193),vec3(.248,.132,.382),clamp(.51-p.y+h-i*.22,0.,1.));
+            land+=vec3(.24,.095,.27)*exp(-abs(p.y-h+.137)*11.);
+            c=mix(c,land,1.-smoothstep(h-.008,h+.008,p.y));
+            if(k==1){
+                float light=hash(vec2(floor(p.x*29.),0.));
+                light*=1.-.23*abs(fract(p.x*29.)-.5);
+                c+=vec3(1.,.45,.12)*smoothstep(.77,.95,light)*exp(-abs(p.y-h-.012)*119.)*(.72+.28*cos(t+light*10.));
+            }
+        }
+        float surf=-1.20-.12*p.x*p.x+.016*cos(p.x*8.);
+        float depth=max(surf-p.y,0.);
+        vec3 ground=vec3(.064,.035,.115)+vec3(.316,.109,.137)*exp(-depth*7.);
+        ground+=vec3(1.,.52,.18)*exp(-abs(p.y-surf)*49.);
+        ground+=vec3(.074,.048,.077)*ridge(p.x*13.+p.y*41.);
+        float shade=exp(-p.x*p.x*1.86-48.*(p.y+1.526)*(p.y+1.526));
+        ground*=1.-.93*shade*(1.-jump*.42);
+        c=mix(c,ground,1.-smoothstep(surf-.007,surf+.007,p.y));
+    }
+    outColor=vec4(mix(base,c,edge),1.);
 })GL";
 GLuint compile(GLenum type,const char* s){
  GLuint id=glCreateShader(type);
@@ -310,13 +337,13 @@ struct Mesh{
    V p=a.p+(b.p-a.p)*s+(c.p-a.p)*t;
    V nrm=(a.n+(b.n-a.n)*s+(c.n-a.n)*t).unit();
    V drift={randf()-.5f,randf()-.77f,randf()-.5f};
-   V w=nrm.cross(drift).unit()*(len*(.024f+.047f*randf()));
+   V w=nrm.cross(drift).unit()*(len*(.023f+.039f*randf()));
    V tip=p+(nrm*.78f+drift)*((.36f+.68f*randf())*len);
    auto k=(unsigned)vv.size();
-   float tone=a.tone*(.71f+.54f*randf());
+   float tone=a.tone*(.86f+.20f*randf());
    V delta=a.delta+(b.delta-a.delta)*s+(c.delta-a.delta)*t;
    vv.push_back({p-w,nrm,tone,delta});vv.push_back({p+w,nrm,tone,delta});
-   vv.push_back({tip,(nrm+drift*.36f).unit(),tone*1.27f,delta});
+   vv.push_back({tip,(nrm+drift*.36f).unit(),tone*1.08f,delta});
    idx.insert(idx.end(),{k,k+1,k+2});
   }
   // Static triangle streams avoid index-buffer shadow copies in emulated GLES.
@@ -346,35 +373,6 @@ template<size_t N> V curve(const V (&keys)[N],float v){
  V a=keys[max(k-1,0)],b=keys[k],c=keys[k+1],d=keys[min(k+2,(int)N-1)];
  return b+((c-a)+((a*2-b*5+c*4-d)+(b*3-a-c*3+d)*t)*t)*(.5f*t);
 }
-bool highResFleece(void* manager){
- GLint cap=0;glGetIntegerv(GL_MAX_TEXTURE_SIZE,&cap);
- if(cap<4096)return false;
- constexpr int N=4096;
- #ifdef __ANDROID__
- if(!manager)return false;
- AAsset* asset=AAssetManager_open(static_cast<AAssetManager*>(manager),"fleece.r8",AASSET_MODE_BUFFER);
- if(!asset)return false;
- const void* data=AAsset_getLength(asset)==N*N ? AAsset_getBuffer(asset):nullptr;
- #else
- FILE* file=fopen("app/src/main/assets/fleece.r8","rb");
- if(!file)return false;
- vector<unsigned char> detail(N*N);
- const void* data=fread(detail.data(),1,N*N,file)==N*N ? detail.data():nullptr;
- fclose(file);
- #endif
- if(data){
-   GLuint tex;
-   glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);
-   glTexImage2D(GL_TEXTURE_2D,0,GL_R8,N,N,0,GL_RED,GL_UNSIGNED_BYTE,data);
-   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
-   glGenerateMipmap(GL_TEXTURE_2D);
- }
- #ifdef __ANDROID__
- AAsset_close(asset);
- #endif
- return data && glGetError()==GL_NO_ERROR;
-}
 void yarnMap(){
  // A single-channel, non-periodic nap for low-memory and battery saver modes.
  constexpr int N=512;
@@ -383,12 +381,12 @@ void yarnMap(){
  auto noise=[&](){seed=1664525u*seed+1013904223u;return (seed>>8)/16777216.f-.5f;};
  for(int y=0;y<N;y++)for(int x=0;x<N;x++){
     float u=tau*x/N,v=tau*y/N;
-    float wool=11*sin(4*u+11*v+sin(17*u+v))+7*cos(16*u-13*v+cos(11*u));
-    map[y*N+x]=(unsigned char)(124+wool+88*noise());
+    float wool=6*sin(4*u+11*v+sin(17*u+v))+4*cos(16*u-13*v+cos(11*u));
+    map[y*N+x]=(unsigned char)(124+wool+93*noise());
  }
- for(int i=0;i<28000;i++){
+ for(int i=0;i<43000;i++){
     int x=(int)((noise()+.5f)*N),y=(int)((noise()+.5f)*N);
-    float tilt=noise(),tone=92*noise();
+    float tilt=noise(),tone=66*noise();
     for(int j=1;j<6;j++){
        auto &v=map[((y+j)&511)*N+((x+int(j*tilt))&511)];
        v=(unsigned char)clamp(v+tone*sin(pi*j/6),0.f,255.f);
@@ -401,5 +399,5 @@ void yarnMap(){
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
  glGenerateMipmap(GL_TEXTURE_2D);
 }
-const V red{1,.337f,.082f},darkred{.77f,.168f,.051f},fur{.148f,.126f,.141f},cream{1,.906f,.757f};
+const V red{1,.345f,.076f},darkred{.94f,.26f,.042f},fur{.107f,.080f,.105f},cream{1,.906f,.757f};
 #include "plush.inc"

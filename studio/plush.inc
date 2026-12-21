@@ -3,19 +3,19 @@ Vertex hoodPoint(float u,float v){
     const V keys[]={{.81,.60,.25},{.82,.64,.48},{.865,.71,.72},{.94,.79,.868},{1.025,.87,.89},{1.08,.94,.822},{1.137,1,.65},{1.125,1,.515},{1.132,1,.35},{1.116,.97,.20},{1.047,.89,-.11},{.88,.75,-.428},{.55,.454,-.635},{.001,.001,-.73}};
     V r=curve(keys,v);
     float x=sin(u),y=-cos(u),k=sat((.68f-v)*2.1f);
-    float flute=.021f*sin(8*u+5*v)+.012f*cos(15*u-2*v);
-    float seam=exp(-sq(x*49))*sat(y*12);
+    float flute=.009f*sin(8*u+5*v)+.006f*cos(15*u-2*v);
+    float seam=exp(-sq(x*64))*sat(y*12)*.41f;
     float peak=sq(sq(max(0.f,y)));
     float pinch=exp(-sq(x*4.6f))*max(-y,0.f);
-    V p={r.x*x*(1-.12f*y+flute)-.109f*peak*(1-k*.42f)*r.y,
-      .13f+y*r.y*(.934f+.139f*y+flute)+.081f*peak*r.y-.14f*k-.105f*pinch*k,
+    V p={r.x*x*(1-.146f*y-.103f*max(y,0.f)+flute)-.082f*peak*(1-k*.42f)*r.y,
+      .13f+y*r.y*(.934f+.139f*y+flute)+.123f*peak*r.y-.14f*k-.067f*pinch*k,
       r.z-.224f*x*x*k+.019f*cos(6*u+v*5)*r.y-.014f*seam};
-    p.y-=.279f*max(y,0.f)*k;
+    p.y-=.254f*max(y,0.f)*k;
     // Rolled edge, recessed channels and a seam sewn through the outer layer.
     float fold=exp(-sq((v-.282f)*21.f));
     float rim=exp(-sq((v-.365f)*39.f));
     float thread=exp(-sq((v-.346f)*41.f))*(.5f+.5f*cos(u*70));
-    p.z+=.068f*fold-.038f*rim;
+    p.z+=.067f*fold-.029f*rim;
     float foldLine=sin(13*u+v*10+3*sin(2*u));
     float gathers=(.52f+.48f*foldLine)*(.52f+.48f*foldLine)*(.5f-.5f*y);
     p.z-=.051f*gathers*r.y;
@@ -23,18 +23,19 @@ Vertex hoodPoint(float u,float v){
     p.y+=.023f*y*fold;
     float shade=sat((v-.072f)*6.36f);
     float ao=(.29f+.73f*shade)*(.96f+.041f*cos(v*31.f))*(1-.22f*seam);
-    ao*=1.f+.093f*fold-.31f*rim+.43f*thread-.18f*gathers;
+    ao*=1.f+.084f*fold-.24f*rim+.12f*thread-.18f*gathers;
     V delta={-.48f*p.x*k,(-.108f-p.y)*k*.62f,.095f*k+.069f*k*cos(16*u)};
     return Vertex{p,{},ao,delta};
 }
 struct Studio{
  Mesh hood,body,face,foot,sleeve,cuff,orb,tassel,plain,cord,ring,mitten;
- GLint path;int quality=2;
+ GLint lid,span,shut,path;int quality=2;
  GLuint obj,bg;GLint tr,dye,closing;
  Studio(void* manager=nullptr){
-  if(!highResFleece(manager))yarnMap();
+  yarnMap();
   obj=program(vert,frag);bg=program(flat,sky);
   tr=glGetUniformLocation(obj,"tr");dye=glGetUniformLocation(obj,"dye");closing=glGetUniformLocation(obj,"morph");
+  lid=glGetUniformLocation(obj,"lid");span=glGetUniformLocation(obj,"span");shut=glGetUniformLocation(obj,"shut");
   path=glGetUniformLocation(obj,"path[0]");
   orb.surface(32,20,ball);plain.surface(14,10,ball);
   ring.surface(32,10,[](float u,float v){
@@ -46,9 +47,9 @@ struct Studio{
     auto a=ball(u,v);
     a.tone=.56f+.44f*sat(a.p.z);
     return a;
-  },14200,.095f);
-  foot.surface(38,23,ball,4900,.147f);
-  hood.surface(108,60,hoodPoint,34000,.065f,true);
+  },11500,.072f);
+  foot.surface(38,23,ball,4100,.092f);
+  hood.surface(108,60,hoodPoint,32500,.041f,true);
   body.surface(88,62,[](float u,float v){
     const V keys[]={{.01,-1.33,1},{.51,-1.31,.86},{.75,-1.25,1},{.77,-1.13,.91},{.90,-1.063,1},{.91,-.966,1},{.86,-.90,.89},{.897,-.83,1},{.88,-.73,1},{.842,-.665,.93},{.852,-.52,1},{.782,-.321,1},{.804,-.224,.85},{.83,-.105,1},{.697,.002,.82},{.002,.08,1}};
     V r=curve(keys,v);
@@ -57,17 +58,17 @@ struct Studio{
     float rad=r.x*(1+rib+.016f*cos(7*u+6*v));
     float wave=.025f*sin(u*3+v*5)+.013f*sin(6*u+v*13);
     return Vertex{{x*rad,r.y+wave,z*rad*.858f},{},r.z*(.97f-.35f*sat(2.4f*(r.y+.58f)))+rib*5,{}};
-  },9500,.057f);
+  },9400,.046f);
   sleeve.surface(48,28,[](float u,float v){
     auto a=ball(u,v);
     float rib=.091f*exp(-sq((a.p.y+.335f+.12f*a.p.x)*10))+.058f*exp(-sq((a.p.y-.06f-.12f*a.p.z)*11));
     a.p.y+=.035f*cos(6*u)*sin(pi*v);
     a.p.x*=1-rib;a.p.z*=1-rib;a.tone=.93f-rib*2;
     return a;
-  },3300,.113f);
+  },3100,.073f);
   cuff.surface(96,10,[](float u,float v){
-    float rad=.86f+.12f*sin(pi*v)+.037f*cos(24*u);
-    return Vertex{{rad*sin(u),v*2-1,rad*cos(u)},{},.925f+.083f*cos(24*u),{}};
+    float rad=.88f+.10f*sin(pi*v)+.017f*cos(28*u);
+    return Vertex{{rad*sin(u),v*2-1,rad*cos(u)},{},.935f+.054f*cos(28*u),{}};
   });
   tassel.surface(60,12,[](float u,float v){
     float d=cos(17*u+v*1.5f),r=(1.34f-v*.88f)*(1+.09f*d);
@@ -92,65 +93,75 @@ struct Studio{
     glUniform3fv(path,4,pts);
     draw(cord,f,cream,6);
  }
- void render(int w,int h,float t,float yaw,float tilt,float eyeX,float eyeY,float touch,float pull,float linked,float busy,float wave,V base,float fx=2,float sidePull=0,float pet=0,float blinkNow=0,float wink=0,float bow=0,float victory=0,float error=0,float skyTime=-1){
+ void render(int w,int h,float t,float yaw,float tilt,float eyeX,float eyeY,float touch,float pull,float linked,float busy,float wave,V base,float fx=2,float sidePull=0,float pet=0,float blinkNow=0,float wink=0,float bow=0,float victory=0,float error=0,float skyTime=-1,float parallax=0,float wristTurn=0,float motion=1){
     glViewport(0,0,w,h);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-    float unit=min(w/3.42f,h/4.14f);
-    float jump=touch*.131f+.026f*pet+.037f*sin(t*2.50f)-.056f;
+    float unit=min(w/3.69f,h/3.95f);
+    float jump=touch*.082f-.065f;
     auto mode=[&](GLuint p){
         glUseProgram(p);glUniform2f(glGetUniformLocation(p,"view"),unit*2.f/w,unit*2.f/h);
         glUniform1f(glGetUniformLocation(p,"mood"),linked);
     };
-    quality=int(fx);
+    quality=max(0,int(fx));
+    if(fx>=0){
     mode(obj);
-    float breath=sin(t*2.7f),twist=sin(t*3.1f);
-    float snug=sat(pull*.76f+linked*.18f+busy*(.51f+.096f*twist));
-    Frame root=Frame{}.shift({0,jump,0}).ry(yaw).rz(-sin(yaw)*.034f+.04f*wave);
-    Frame chest=root.shift({0,-1.29f,0}).scale(1,1+breath*.021f+touch*.016f,1).shift({0,1.29f,0});
-    auto alignHead=[&](Frame base){return base.shift({0,.472f,.015f}).rz(tilt+.119f*wave+.019f*twist+.04f*busy-.021f+.149f*pet*eyeX)
-        .ry(.081f*eyeX+.12f*busy*twist).rx(eyeY*-.078f+.12f*snug+.21f*bow-.09f*touch);};
+    float breath=sin(t*2.55f)*motion,twist=sin(t*2.11f)*motion;
+    float snug=sat(pull*.42f+busy*(.29f+.064f*twist));
+    Frame root=Frame{}.shift({0,jump,0}).ry(yaw).rz(-sin(yaw)*.034f);
+    Frame chest=root.shift({0,-1.29f,0}).scale(1,1+breath*.026f+touch*.012f,1).shift({0,1.29f,0});
+    auto alignHead=[&](Frame base){return base.shift({0,.472f,.015f}).rz(tilt*.78f+.021f*twist+.04f*busy+.024f*pet*eyeX)
+        .ry(.103f*eyeX+.059f*busy*twist).rx(eyeY*-.078f+.12f*snug+.21f*bow-.09f*touch);};
     Frame head=alignHead(chest), collar=alignHead(Frame{});
     draw(body,chest,red);
     // Folded fleece pocket with a woven tab and two rows of topstitching.
-    Frame pocket=chest.shift({0,-.791f,.699f});
-    draw(orb,pocket.scale(.495f,.241f,.129f),{.86f,.176f,.052f});
+    Frame pocket=chest.shift({0,-.796f,.683f});
+    draw(orb,pocket.scale(.495f,.241f,.129f),{.94f,.24f,.052f});
     draw(orb,pocket.shift({0,.019f,.007f}).scale(.493f,.224f,.132f),red);
     for(int i=-4;i<=4;i++) {
         float x=.071f*i;
         bead(pocket,{x,-.154f+.235f*x*x,.098f-.09f*x*x},{.022f,.005f,.006f},{1,.563f,.276f},0);
     }
-    auto badge=pocket.shift({0,-.013f,.139f});
-    draw(orb,badge.scale(.119f,.119f,.027f),cream,7);
-    draw(ring,badge.scale(.115f,.115f,.067f),{.97f,.57f,.228f},5);
+    auto badge=pocket.shift({0,-.013f,.144f});
+    draw(orb,badge.scale(.135f,.135f,.030f),cream,7);
+    draw(ring,badge.scale(.129f,.129f,.061f),{.97f,.57f,.228f},5);
     for(float side:{-1.f,1.f}){
-        auto boot=root.shift({side*.521f,-1.168f+.014f*sin(t*2.5f+side),.54f}).rz(-side*.33f+.030f*twist);
-        draw(foot,boot.scale(.309f,.357f,.351f),fur,2);
-        V pad{.293f,.199f,.202f};
-        draw(orb,boot.shift({0,-.067f,.328f}).scale(.135f,.102f,.038f),pad,2);
+        auto boot=root.shift({side*.498f,-1.168f+.014f*sin(t*2.5f+side),.54f}).rz(-side*.33f+.030f*twist);
+        draw(foot,boot.scale(.337f,.378f,.351f),fur,2);
+        V pad{.435f,.297f,.272f};
+        draw(orb,boot.shift({0,-.055f,.341f}).scale(.146f,.112f,.036f),pad,2);
         for(int toe=-1;toe<=1;toe++)
-            draw(orb,boot.shift({.113f*toe,.102f-.039f*abs(toe),.316f}).rz(-toe*.3f).scale(.045f,.059f,.028f),pad,2);
+            draw(orb,boot.shift({.113f*toe,.102f-.039f*abs(toe),.338f}).rz(-toe*.3f).scale(.045f,.059f,.028f),pad,2);
     }
 
     draw(sleeve,head.shift({0,-.19f,-.187f}).scale(.969f,.734f,.668f),red);
-    draw(face,head.shift({0,-.013f,.04f}).scale(.906f,.767f,.705f),fur,2);
+    draw(face,head.shift({0,-.002f,.04f}).scale(.906f,.767f,.705f),fur,2);
     draw(hood,head,red,1,snug);
     float blinking=max(pet,blinkNow);
     for(float side:{-1.f,1.f}){
       float blink=max(blinking,side>0?wink:0.f);
-      if(blink>.84f){
-        for(int j=-4;j<=4;j++){
-            bead(head,{side*(.244f-.093f*snug)+j*.042f,-.075f-.042f*snug+.0027f*j*j,.774f},
-                {.033f,.014f,.025f},{.875f,.72f,.65f},0);
-        }
-      }else{
-      Frame eye=head.shift({side*(.244f-.093f*snug),-.044f-.042f*snug,.76f})
-        .rz(side*(-.235f*error+.116f*victory)).ry(side*.163f).scale(1-.372f*snug,(1-.452f*snug-.25f*victory+.07f*touch)*(1-.946f*blink),1-.251f*snug);
-      draw(orb,eye.shift({0,0,-.051f}).scale(.228f,.255f,.16f),{.054f,.032f,.037f},0);
-      draw(orb,eye.scale(.218f,.249f,.183f),{1,.932f,.815f},0);
-      Frame iris=eye.ry(eyeX*.32f-side*.25f).rx(-.055f-eyeY*.279f).shift({0,0,.165f});
-      draw(orb,iris.scale(.128f,.146f,.053f),{.063f,.045f,.059f},3);
-      bead(iris,{-.032f,.05f,.046f},{.034f,.034f,.012f},{1,.994f,.95f},4);
-      bead(iris,{.038f,.006f,.049f},{.014f,.014f,.006f},{.84f,.81f,.82f},4);
+      Frame eye=head.shift({side*(.229f-.06f*snug),-.034f-.035f*snug,.767f})
+          .rz(side*(-.16f*error+.036f*victory)).scale(1-.18f*snug,1-.19f*snug,1-.081f*snug);
+      // Eyelids occlude the solid eye, iris and catchlights together.
+      if(blink<.999f){
+          V up=eye.y.unit(), hor=eye.x.unit();
+          glUniform4f(lid,up.x,up.y,up.z,-(up.x*eye.p.x+up.y*eye.p.y+up.z*eye.p.z));
+          glUniform4f(span,hor.x,hor.y,hor.z,-(hor.x*eye.p.x+hor.y*eye.p.y+hor.z*eye.p.z));
+          glUniform1f(shut,blink);
+          draw(orb,eye.shift({0,0,-.041f}).scale(.224f,.241f,.159f),{.052f,.028f,.035f},0);
+          draw(orb,eye.scale(.209f,.232f,.181f),{1,.913f,.816f},0);
+          Frame iris=eye.ry(eyeX*.46f-side*.124f+.092f).rx(-.053f-eyeY*.39f).shift({0,0,.158f});
+          draw(orb,iris.scale(.135f,.151f,.052f),{.045f,.024f,.034f},3);
+          bead(iris,{-.041f,.055f,.047f},{.030f,.030f,.012f},{1,.994f,.98f},4);
+          bead(iris,{.043f,.007f,.049f},{.011f,.011f,.006f},{.84f,.81f,.82f},4);
+          glUniform1f(shut,0);
+      }
+      if(blink>.70f){
+          float k=sat((blink-.70f)/.28f);
+          for(int i=-5;i<5;i++){
+              auto arc=[&](int n){return V{n*.036f,.00165f*n*n-.026f,.040f};};
+              V a=arc(i),b=arc(i+1);
+              draw(plain,eye.tube(a+(a-b)*.22f,b+(b-a)*.22f,.013f*k),{.42f,.287f,.253f},0);
+          }
       }
       // Both ends of the arm are constrained. The eyelet follows the same morph as the fabric.
       auto vertex=hoodPoint(side*.161f,.293f);
@@ -161,47 +172,55 @@ struct Studio{
       draw(ring,socket.shift({0,0,.024f}).scale(.052f,.052f,.058f),gold,5);
       bead(socket,{0,0,.026f},{.044f,.044f,.007f},{.107f,.037f,.024f},0);
       V start=collar.at(pos+V{0,0,.03f});
-      float hi=side>0?wave:0;
-      float tug=sat(.96f*pull*(1.f-.81f*max(0.f,-side*sidePull))+.77f*busy+.32f*linked);
-      float gripX=.294f+.578f*tug+.031f*twist;
-      V grip{side*gripX,-.446f+.149f*tug-.16f*pull*max(0.f,side*sidePull)+.028f*breath+.022f*sin(t*2.49f+side*1.86f),1.055f-.065f*tug};
-      V paw=mix(grip,V{side*(1.106f+.104f*sin(t*7.6f)),.35f+.053f*breath,.702f},hi);
-      V elbow={side*(.76f+.182f*tug+.09f*hi),-.48f+.215f*hi,.43f};
+      // Each shoulder, elbow and paw lives in chest space. The paw releases the
+      // cord before rotating forward. Only arm and hand transforms use wave.
+      float hi=side>0?wave:0.f;
+      float tug=sat(.96f*pull+.48f*busy);
+      float gripX=.292f+.228f*tug+.016f*twist;
+      V grip{side*gripX,-.448f+.048f*tug+.023f*breath+.018f*sin(t*2.49f+side*1.86f)*motion,1.047f-.065f*tug};
+      V shoulder{side*.619f,-.335f,.302f};
+      V rest={side*(.758f+.132f*tug),-.482f+.026f*breath,.504f};
+      V elbow=mix(rest,V{side*.842f,-.293f,.591f},hi);
+      V raised{side*(.983f+.30f*wristTurn),.151f+.034f*breath,.99f};
+      V palmDir=mix((grip-rest).unit(),(raised-elbow).unit(),hi);
+      palmDir.z+=.19f*sin(pi*hi);
+      float reach=(grip-rest).len()*(1-hi)+(raised-elbow).len()*hi;
+      V paw=elbow+palmDir.unit()*reach;
       V axis=(elbow-paw).unit();
       V across=axis.cross({0,1,0}).unit();
-      V cut=paw+axis*.204f;
+      V cut=paw+axis*.220f;
       Frame wrist{chest.rot(across),chest.rot(axis),chest.rot(across.cross(axis)),chest.at(cut)};
       float length=(elbow-cut).len();
-      draw(sleeve,chest.shift({side*.657f,-.371f,.261f}).scale(.303f,.301f,.307f),red);
-      draw(sleeve,wrist.shift({0,length*.55f,0}).scale(.301f,.251f+.51f*length,.308f),red);
-      draw(cuff,wrist.scale(.235f,.093f,.236f),darkred);
-      draw(ring,wrist.shift({0,-.088f,0}).rx(pi*.5f).scale(.202f,.202f,.088f),red);
-      // The unheld cord drops while the right paw waves.
-      V bend=grip+V{0,0,.032f};
-      bend=mix(bend,V{start.x+side*.065f,-.411f,1.025f},hi);
-      V end=bend+V{side*(.022f-.062f*tug)+.046f*sin(3.1f*t+side*.7f)+.124f*hi,
-          -.415f+.108f*tug+.023f*twist,.133f};
-      rope(chest,start,start+V{side*.03f,-.088f,.112f},bend+V{-side*.082f,.11f,.0f},bend);
+      draw(sleeve,chest.shift((shoulder+elbow)*.5f).scale(.307f,.300f,.315f),red);
+      draw(sleeve,wrist.shift({0,length*.55f,0}).scale(.269f,.228f+.55f*length,.274f),red);
+      draw(orb,wrist.shift({0,-.039f,0}).scale(.213f,.09f,.214f),darkred);
+      draw(cuff,wrist.scale(.239f,.083f,.242f),darkred);
+      draw(ring,wrist.shift({0,-.072f,0}).rx(pi*.5f).scale(.199f,.201f,.09f),red);
+      // Cord control points are independent of the wrist rotation while free.
+      float loose=sat(hi*2.6f);
+      V bend=mix(grip+V{0,0,.032f},V{start.x+side*.116f,-.452f,.968f},loose);
+      V end=bend+V{side*.016f+.027f*sin(2.61f*t+side*.7f)*motion+.039f*loose,
+          -.417f+.077f*tug+.011f*twist,.102f};
+      rope(chest,start,start+V{side*.03f,-.088f,.112f},bend+V{-side*.046f,.108f,.0f},bend);
       rope(chest,bend,bend+V{side*.042f,-.112f,.013f},end+V{-.026f*twist,.13f,.019f},end);
-      Frame fist=chest.shift(paw).rz(side*(.24f+.52f*hi));
-      draw(mitten,fist.shift({side*.053f,.005f,-.051f}).scale(.171f,.175f,.161f),fur,2);
-      draw(mitten,fist.shift({-side*.064f,.041f,.088f}).rz(side*.54f).scale(.077f,.09f,.074f),fur,2);
-      for(int finger=0;finger<3;finger++){
-        float y=.066f-.061f*finger;
-        draw(mitten,fist.shift({side*(.039f+abs(y)*.20f),y-.023f,.108f}).rz(side*.065f)
-            .scale(.085f,.052f,.054f),fur,2);
-      }
-      if(side>0 && victory>.05f){
-          for(float digit:{-1.f,1.f})
-              draw(mitten,chest.shift(paw).shift({digit*.082f,.163f*victory,.05f})
-                  .rz(-digit*.33f).scale(.048f,.166f*victory,.062f),fur,2);
+      Frame fist=chest.shift(paw).rz(side*(.076f-.36f*hi+wristTurn*hi)).ry(side*(.32f*(1-hi)));
+      draw(mitten,fist.scale(.169f,.163f,.136f),fur,2);
+      auto thumb=fist.shift({-side*(.092f+.049f*hi),.038f+.027f*hi,.077f-.059f*hi});
+      draw(mitten,thumb.rz(side*.57f).scale(.067f,.093f,.071f),fur,2);
+      for(int finger=-1;finger<=1;finger++){
+          float x=(.073f+.017f*hi)*finger;
+          float y=.062f+hi*(.092f-.028f*abs(finger));
+          Frame digit=fist.shift({x,y,.076f-.07f*hi}).rz(-finger*(.088f+.215f*hi)).rx(.8f*(1-hi));
+          draw(mitten,digit.scale(.063f,.083f+.024f*hi,.060f),fur,2);
       }
       Frame knot=chest.shift(end).rz(.126f*twist+side*.097f);
       bead(knot,{0,-.014f,0},{.057f,.055f,.057f},cream,0);
       for(float angle:{-.32f,.32f})draw(ring,knot.rz(angle).rx(pi*.5f).scale(.054f,.054f,.085f),cream,0);
       draw(tassel,knot.shift({0,-.105f,0}).scale(.061f,.063f,.064f),cream,0);
     }
+    }
     mode(bg);glBindVertexArray(0);
+    glUniform1f(glGetUniformLocation(bg,"parallax"),parallax);
     glUniform3f(glGetUniformLocation(bg,"emotion"),busy,error,victory);
     glUniform1f(glGetUniformLocation(bg,"clockTime"),skyTime<0?t:skyTime);glUniform1f(glGetUniformLocation(bg,"fx"),fx);
     glUniform3f(glGetUniformLocation(bg,"base"),base.x,base.y,base.z);
@@ -210,12 +229,14 @@ struct Studio{
 };
 }
 #ifdef __ANDROID__
-extern "C" JNIEXPORT jlong JNICALL Java_io_woomi_vpn_Theatre_initScene(JNIEnv* env,jobject,jobject manager){
- return reinterpret_cast<jlong>(new Studio(manager?AAssetManager_fromJava(env,manager):nullptr));
+extern "C" JNIEXPORT jlong JNICALL Java_io_woomi_vpn_Theatre_initScene(JNIEnv*,jobject){
+ return reinterpret_cast<jlong>(new Studio());
 }
-extern "C" JNIEXPORT void JNICALL Java_io_woomi_vpn_Theatre_destroyScene(JNIEnv*,jobject,jlong id){ delete reinterpret_cast<Studio*>(id); }
+extern "C" JNIEXPORT void JNICALL Java_io_woomi_vpn_Theatre_destroyScene(JNIEnv*,jobject,jlong id){
+ delete reinterpret_cast<Studio*>(id);
+}
 extern "C" JNIEXPORT void JNICALL Java_io_woomi_vpn_Theatre_frame(JNIEnv* env,jobject,jlong id,jint w,jint h,jfloatArray args){
- float a[22];env->GetFloatArrayRegion(args,0,22,a);
- reinterpret_cast<Studio*>(id)->render(w,h,a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7],a[8],a[9],{a[10],a[11],a[12]},a[13],a[14],a[15],a[16],a[17],a[18],a[19],a[20],a[21]);
+ float a[25];env->GetFloatArrayRegion(args,0,25,a);
+ reinterpret_cast<Studio*>(id)->render(w,h,a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7],a[8],a[9],{a[10],a[11],a[12]},a[13],0,a[15],a[16],a[17],a[18],a[19],a[20],a[21],a[24],a[23],a[22]);
 }
 #endif

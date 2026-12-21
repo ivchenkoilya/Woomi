@@ -379,6 +379,48 @@ fun Confirm(s: Live) {
     )
 }
 
+// Several thin falloff bands keep the glow on the GPU without allocating a blurred bitmap.
+private fun Modifier.halo(color:Color,radius:Dp,strength:Float)=drawWithCache {
+    val spread=radius.toPx()
+    val layers=List(13){ i->
+        val d=(i+1)/13f
+        val pad=d*spread
+        val bounds=Size(size.width+pad*2,size.height+pad*2)
+        val corner=CornerRadius(size.height*.47f+pad)
+        Triple(Offset(-pad,-pad+spread*.17f),bounds,corner)
+    }
+    onDrawBehind{
+        layers.forEachIndexed {i,(offset,bounds,corner)->
+            drawRoundRect(color.copy(strength*(1f-i/13f)/7f),offset,bounds,corner)
+        }
+    }
+}
+
+@Composable
+private fun Modifier.relayGlass(on:Boolean):Modifier{
+    val glow=if(on)Mint else Color(0xFFAA80FF)
+    val base=panel
+    val light=fg==Ink
+    val shape=rounded(24)
+    return halo(glow,11.dp,if(light).1f else .16f)
+        .clip(shape).background(base).drawWithCache{
+            val wash=Brush.radialGradient(listOf(glow.copy(if(light).18f else .30f),glow.copy(0f)),
+                Offset(22.dp.toPx(),0f),size.width*.57f)
+            onDrawBehind{drawRect(wash)}
+        }.border(1.dp,Brush.linearGradient(listOf(glow.copy(.82f),Iris.copy(.21f),glow.copy(.48f))),shape)
+}
+
+@Composable
+private fun AutoBolt(on:Boolean){
+    val col=if(on)Mint else Color(0xFFC49CFF)
+    Box(Modifier.size(41.dp).halo(col,8.dp,.34f)
+        .background(Brush.linearGradient(listOf(lerp(col,Color.White,.31f),
+            if(on)Color(0xFF179888) else Color(0xFF9157F7),Color(0xFF453074))),CircleShape)
+        .border(1.dp,Color.White.copy(.51f),CircleShape),contentAlignment=Alignment.Center){
+        Icon(Icons.Rounded.Bolt,null,Modifier.size(29.dp),tint=Color.White)
+    }
+}
+
 @Composable
 fun Home(s: Live, rev: Int) {
     val a = LocalHost.current
@@ -470,14 +512,14 @@ fun Home(s: Live, rev: Int) {
                     fontWeight=FontWeight.Medium,lineHeight=18.sp,textAlign=TextAlign.Center)
             }
             Pet(s,Modifier.fillMaxWidth().weight(1f))
-            Column(Modifier.fillMaxWidth().padding(horizontal=inset),verticalArrangement=Arrangement.spacedBy(if(compact)9.dp else 13.dp)){
+            Column(Modifier.fillMaxWidth().padding(horizontal=inset),verticalArrangement=Arrangement.spacedBy(if(compact)11.dp else 16.dp)){
                 val auto=quick || p?.shared==true
                 val name=if(s.relay.isNotBlank() && p?.imported!=true)v.poolName(s.reason.toIntOrNull()?:0)
                     else p?.title(v)?:if(quick)t("Автовыбор","Automatic") else t("Выбрать сервер","Select server")
-                Row(Modifier.fillMaxWidth().glass(22).clickable{m.show(Page.NODES)}
+                Row(Modifier.fillMaxWidth().relayGlass(on).clickable{m.show(Page.NODES)}
                     .padding(if(compact)11.dp else 14.dp,if(compact)9.dp else 12.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    ServerMark(name,auto)
+                    if(auto)AutoBolt(on) else ServerMark(name)
                     Column(Modifier.weight(1f)){
                         Fit(placeTitle(name),17)
                         Fit(when{
@@ -489,7 +531,9 @@ fun Home(s: Live, rev: Int) {
                         },13,color=Iris,heavy=false,min=10)
                     }
                     if(on && s.time!=null)ResponseTime(s.time)
-                    Icon(Icons.Rounded.ChevronRight,null,Modifier.size(22.dp),tint=fg)
+                    Box(Modifier.size(29.dp).background(Iris.copy(.095f),CircleShape),contentAlignment=Alignment.Center){
+                        Icon(Icons.Rounded.ChevronRight,null,Modifier.size(21.dp),tint=fg)
+                    }
                 }
                 PulseSwitch(when {
                     s.phase==Phase.PAUSED ->t("Продолжить","Resume")
@@ -544,13 +588,22 @@ internal fun PulseSwitch(label:String,on:Boolean,waiting:Boolean,compact:Boolean
     val shift=animateFloatAsState((drag?:origin)-origin,spring(dampingRatio=.88f,stiffness=340f),label="return")
     val currentClick by rememberUpdatedState(click)
     val description=if(waiting)t("Отменить подключение","Cancel connection") else label
-    val bg by animateColorAsState(if(on)Color(0xFF433565) else Color(0xFFFFCA98),tween(460),label="left")
-    val end by animateColorAsState(if(on)Color(0xFF332952) else Color(0xFFFF6C37),tween(460),label="right")
+    val bg by animateColorAsState(if(on)Color(0xFF463771) else Color(0xFFFFCB91),tween(460),label="left")
+    val end by animateColorAsState(if(on)Color(0xFF292442) else Color(0xFFFF632C),tween(460),label="right")
     val ink by animateColorAsState(if(on)Color.White else Color(0xFF0C0817),tween(460),label="symbol")
-    val h=if(compact)56.dp else 63.dp
+    val h=if(compact)56.dp else 64.dp
+    val glow by animateColorAsState(if(on)Mint else Color(0xFFFF692D),tween(520),label="power glow")
+    val strength by animateFloatAsState(if(pressed || waiting).68f else if(on).24f else .40f,tween(230),label="halo")
     Box(Modifier.fillMaxWidth().height(h).graphicsLayer { scaleX=scale.value;scaleY=scale.value }
-        .clip(CircleShape).background(Brush.linearGradient(listOf(bg,end)))
-        .border(if(on)1.4.dp else .8.dp,if(on)Color(0xFFE5DBFF) else Color.White.copy(.4f),CircleShape)
+        .halo(glow,17.dp,strength).clip(CircleShape)
+        .background(Brush.linearGradient(listOf(bg,lerp(bg,end,.60f),end)))
+        .drawWithCache{
+            val polish=Brush.verticalGradient(listOf(Color.White.copy(.24f),Color.Transparent,Color.Black.copy(.056f)))
+            val highlight=Brush.radialGradient(listOf(Color.White.copy(.25f),Color.Transparent),
+                Offset(size.width*.19f,-size.height*.47f),size.height*1.57f)
+            onDrawBehind{drawRect(polish);drawRect(highlight)}
+        }
+        .border(1.2.dp,Brush.linearGradient(listOf(Color.White.copy(.80f),glow.copy(.63f),Color.White.copy(.48f))),CircleShape)
         .semantics {stateDescription=description}
         .pointerInput(on,waiting,enabled) {
             if(enabled && !waiting) {
@@ -575,7 +628,10 @@ internal fun PulseSwitch(label:String,on:Boolean,waiting:Boolean,compact:Boolean
             translationX=size.width*(if(drag==null)shift.value else (drag?:origin)-origin)*.19f
         },horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
             if(waiting)CircularProgressIndicator(Modifier.size(26.dp),color=ink,strokeWidth=2.5.dp)
-            else Icon(Icons.Rounded.PowerSettingsNew,null,Modifier.size(36.dp),tint=ink)
+            else Box(Modifier.size(41.dp).background(if(on)Mint.copy(.14f) else Color.White.copy(.29f),CircleShape)
+                .border(.8.dp,Color.White.copy(.36f),CircleShape),contentAlignment=Alignment.Center){
+                Icon(Icons.Rounded.PowerSettingsNew,null,Modifier.size(29.dp),tint=if(on)Mint else ink)
+            }
             Spacer(Modifier.width(12.dp))
             Fit(label,if(compact)20 else 22,Modifier.weight(1f,fill=false),ink,min=14)
         }
