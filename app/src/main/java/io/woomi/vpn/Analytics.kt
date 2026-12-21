@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -33,148 +34,220 @@ internal class TrafficWindow(history:List<Visit>, days:Int, end:Long) {
     fun at(fraction:Float)=(fraction.coerceIn(0f,1f)*(count-1)).roundToInt()
 }
 
+private fun formatVolume(value:Long,ru:Boolean):String{
+    val units=if(ru)listOf("Б","КБ","МБ","ГБ","ТБ") else listOf("B","KB","MB","GB","TB")
+    var count=value.toDouble()
+    var i=0
+    while(count>=1024 && i<4){i++;count/=1024}
+    return String.format(if(ru)Locale("ru") else Locale.ENGLISH,when{ i==0->"%.0f %s";count>=100->"%.1f %s";else->"%.2f %s"},count,units[i])
+}
+
 @Composable
 fun Analytics(history:List<Visit>){
+    val ru=LocalModel.current.v.ru
+    val locale=if(ru)Locale("ru") else Locale.ENGLISH
     var days by remember{mutableIntStateOf(7)}
     var chosen by remember(days){mutableIntStateOf(-1)}
-    val end=System.currentTimeMillis()
-    val data=remember(history,days,end/60000L){TrafficWindow(history,days,end)}
+    var now by remember{mutableLongStateOf(System.currentTimeMillis())}
+    LaunchedEffect(history){
+        while(true){now=System.currentTimeMillis();kotlinx.coroutines.delay(60000)}
+    }
+    val data=remember(history,days,now/60000L){
+        val end=Calendar.getInstance().apply{
+            timeInMillis=now
+            set(Calendar.MILLISECOND,0);set(Calendar.SECOND,0);set(Calendar.MINUTE,0)
+            if(days==1)add(Calendar.HOUR_OF_DAY,1) else {set(Calendar.HOUR_OF_DAY,0);add(Calendar.DATE,1)}
+        }
+        TrafficWindow(history,days,end.timeInMillis)
+    }
     val rows=data.entries(chosen)
     val down=rows.sumOf{it.down}
     val up=rows.sumOf{it.up}
-    val latencies=rows.map{it.latency}.filter{it>=0}
-    val ms=if(latencies.isEmpty())"—" else latencies.average().roundToInt().toString()+t(" мс"," ms")
-    val names=rows.map{it.server}.filter{it.isNotBlank()}.distinct()
-    val ink=fg
-    val violet=if(ink==Ink) Color(0xFF7041BE) else Color(0xFFB295FF)
+    val ms=rows.map{it.latency}.filter{it>=0}.let{if(it.isEmpty())"—" else it.average().roundToInt().toString()+t(" мс"," ms")}
+    val violet=if(fg==Ink) Color(0xFF7543B9) else Color(0xFFBC8AFF)
     val warm=accent
-    val range=when(days){1->t("За 24 часа","Last 24 hours");7->t("За 7 дней","Last 7 days");else->t("За 30 дней","Last 30 days")}
-    val fmt=remember{SimpleDateFormat("dd.MM HH:mm",Locale.getDefault())}
-    fun stamp(i:Int)=fmt.format(Date(data.start+data.span*i))
-    val label=if(chosen<0)range else stamp(chosen)+" – "+stamp(chosen+1)
-    Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
+    val date=remember(locale){SimpleDateFormat("d MMM",locale)}
+    val hour=remember(locale){SimpleDateFormat("HH:mm",locale)}
+    fun stamp(i:Int)=Date(data.start+data.span*i)
+    val label=when{
+        chosen<0 && days==1->t("24 часа","24 hours")
+        chosen<0->date.format(stamp(0))+" – "+date.format(stamp(data.count-1))
+        days==1->date.format(stamp(chosen))+" · "+hour.format(stamp(chosen))
+        else->date.format(stamp(chosen))
+    }
+    val chip=androidx.compose.foundation.shape.CircleShape
+    Row(Modifier.fillMaxWidth().glass(28).padding(4.dp),verticalAlignment=Alignment.CenterVertically){
         listOf(1 to t("День","Day"),7 to t("Неделя","Week"),30 to t("Месяц","Month")).forEach{(n,title)->
-            FilterChip(days==n,{days=n;chosen=-1},{Text(title)})
+            val isCurrent=days==n
+            val tint by androidx.compose.animation.animateColorAsState(if(isCurrent)Color(0xFFFFA165) else Color.Transparent,label="period")
+            Box(Modifier.weight(1f).heightIn(min=37.dp).clip(chip).background(tint)
+                .semantics{this.selected=isCurrent}.clickable{days=n;chosen=-1},contentAlignment=Alignment.Center){
+                Fit(title,15,color=if(isCurrent)Ink else Iris,heavy=isCurrent)
+            }
         }
     }
-    val shape=rounded(24)
-    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(
-        lerp(panel,violet,.085f),panel,panel)),shape).border(1.dp,ink.copy(.07f),shape).padding(18.dp)){
+    Column(Modifier.fillMaxWidth().glass(21).padding(horizontal=16.dp,vertical=13.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f)){
-                Text(t("Трафик","Traffic"),color=soft,fontSize=14.sp)
-                Text(bytes(down+up),fontSize=30.sp,lineHeight=37.sp,fontFamily=Heavy,color=ink)
-            }
-            if(chosen<0) Text(range,Modifier.background(violet.copy(.12f),rounded(14))
-                .padding(horizontal=10.dp,vertical=6.dp),fontSize=12.sp,color=violet)
-            else TextButton({chosen=-1}){Text(t("Весь период","All intervals"))}
+            Fit(t("Трафик","Traffic"),18,Modifier.weight(1f))
+            Fit(label,14,Modifier.weight(1.45f),Iris,false,10,androidx.compose.ui.text.style.TextAlign.End)
+            if(chosen>=0)Icon(Icons.Rounded.Close,t("Весь период","All intervals"),Modifier.clickable{chosen=-1}.padding(start=5.dp).size(22.dp),tint=warm)
         }
-        if(chosen>=0)Text(label,fontSize=13.sp,color=warm)
-        Spacer(Modifier.height(9.dp))
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        Fit(formatVolume(down+up,ru),34,Modifier.fillMaxWidth(),min=19)
+        Row(Modifier.fillMaxWidth().padding(top=2.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){
             listOf(true,false).forEach { incoming->
-                Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically){
-                    val color=if(incoming)warm else violet
-                    Icon(if(incoming)Icons.Rounded.SouthWest else Icons.Rounded.NorthEast,
+                Row(Modifier.weight(1f,fill=false),verticalAlignment=Alignment.CenterVertically){
+                    Icon(if(incoming)Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
                         if(incoming)t("Получено","Received") else t("Отправлено","Sent"),
-                        Modifier.size(17.dp),tint=color)
-                    Spacer(Modifier.width(5.dp))
-                    Text(bytes(if(incoming)down else up),color=color,fontSize=14.sp,fontWeight=FontWeight.Bold)
+                        Modifier.size(18.dp),tint=if(incoming)warm else violet)
+                    Spacer(Modifier.width(3.dp))
+                    Fit(formatVolume(if(incoming)down else up,ru),14,color=if(incoming)fg else Iris,heavy=false)
                 }
             }
         }
-        Spacer(Modifier.height(18.dp))
-        if(data.visits.isEmpty()){
-            Column(Modifier.fillMaxWidth().background(violet.copy(.055f),rounded(16)).padding(18.dp),
-                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Icon(Icons.Rounded.ShowChart,null,Modifier.size(30.dp),tint=violet)
-                Text(t("За этот период сеансов нет","No sessions in this period"),color=soft,fontSize=14.sp)
+        Spacer(Modifier.height(10.dp))
+        TrafficCurve(data,days,chosen,fg,violet,warm,label,locale){chosen=it}
+    }
+    val duration=rows.sumOf{it.seconds}
+    val time=when {
+        duration>=3600->"${duration/3600}"+t(" ч "," h ")+"${duration/60%60}"+t(" мин"," min")
+        duration>=60->"${duration/60}"+t(" мин "," m ")+"${duration%60}"+t(" с"," s")
+        else->"$duration"+t(" с"," s")
+    }
+    Row(Modifier.fillMaxWidth().glass(19).padding(horizontal=10.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){
+        @Composable fun RowScope.metric(title:String,value:String,weight:Float){
+            Column(Modifier.weight(weight).padding(horizontal=6.dp)){
+                Fit(title,13,color=Iris,heavy=false,min=9)
+                Fit(value,21,min=11)
             }
-        }else{
-            TrafficCurve(data,days,chosen,ink,violet,warm,label){chosen=it}
         }
-        HorizontalDivider(Modifier.padding(vertical=15.dp),color=ink.copy(.10f))
-        @Composable fun metric(title:String,value:String){
-            Row(Modifier.fillMaxWidth().padding(vertical=3.dp),verticalAlignment=Alignment.CenterVertically){
-                Text(title,Modifier.weight(1f).padding(end=8.dp),fontSize=14.sp,color=soft)
-                Text(value,fontFamily=Heavy,fontSize=15.sp,color=ink)
+        metric(t("Сеансы","Sessions"),rows.size.toString(),.9f)
+        VerticalDivider(Modifier.height(37.dp),color=Edge)
+        metric(t("Время","Time"),time,1.4f)
+        VerticalDivider(Modifier.height(37.dp),color=Edge)
+        metric("HTTPS",ms,1.02f)
+    }
+    Section(t("Последние сеансы","Recent sessions"))
+    if(rows.isEmpty())Info(if(chosen>=0)t("В этот интервал сеансов не было","No sessions in this interval")
+        else t("Здесь появятся завершённые VPN-сеансы.","Completed VPN sessions will appear here."))
+    else {
+        var limit by remember(days,chosen){mutableIntStateOf(8)}
+        Column(Modifier.fillMaxWidth().glass(17).padding(horizontal=14.dp)){
+            rows.take(limit).forEachIndexed{index,item->
+                var expanded by remember(item){mutableStateOf(false)}
+                val name=item.server.ifBlank{item.id}
+                if(index>0)HorizontalDivider(color=Edge)
+                Row(Modifier.fillMaxWidth().clickable{expanded=!expanded}.padding(vertical=10.dp),
+                    horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+                    ServerMark(name,item.id.startsWith("pool-"),34.dp)
+                    Column(Modifier.weight(1f)){
+                        Fit(placeTitle(name),16)
+                        val stamp=Date(item.date)
+                        Fit(date.format(stamp)+" · "+hour.format(stamp),13,color=Iris,heavy=false)
+                    }
+                    Fit(elapsed(item.seconds),14,Modifier.widthIn(max=100.dp),heavy=false)
+                }
+                if(expanded)Info("↓ "+formatVolume(item.down,ru)+"    ↑ "+formatVolume(item.up,ru)+
+                    if(item.latency>=0)"    HTTPS ${item.latency} ms" else "")
             }
-        }
-        metric(t("Подключений","Connections"),rows.size.toString())
-        metric(t("Время в VPN","Time on VPN"),elapsed(rows.sumOf{it.seconds}))
-        metric(t("Среднее время HTTPS","Mean HTTPS time"),ms)
-        if(names.isNotEmpty()){
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Icon(Icons.Rounded.Public,null,Modifier.size(16.dp),tint=violet)
-                Text(names.joinToString(" · "),Modifier.padding(start=7.dp),fontSize=13.sp,color=soft)
-            }
+            if(rows.size>limit)TextButton({limit+=12}){Text(t("Показать ещё","More sessions"))}
         }
     }
 }
 
 @Composable
 private fun TrafficCurve(data:TrafficWindow,days:Int,chosen:Int,ink:Color,violet:Color,warm:Color,
-                         label:String,select:(Int)->Unit){
+                         label:String,locale:Locale,select:(Int)->Unit){
     val points=data.values
-    val peak=(points.maxOrNull()?:0).coerceAtLeast(1)
+    val incoming=remember(data){List(data.count){n->data.entries(n).sumOf{it.down}}}
+    val outgoing=remember(data){List(data.count){n->data.entries(n).sumOf{it.up}}}
     val latest by rememberUpdatedState(chosen)
     val describe=t("Трафик по окончании сеансов","Traffic by session end time")
     val back=t("Предыдущий интервал","Previous interval")
     val next=t("Следующий интервал","Next interval")
     val reset=t("Весь период","Entire period")
-    val axis=remember(days){SimpleDateFormat(if(days==1)"HH:mm" else "dd.MM",Locale.getDefault())}
-    val margin=12.dp
-    // Labels are separate layout children. Even the outer glow stays inside the plot.
-    Canvas(Modifier.fillMaxWidth().height(126.dp)
-        .semantics{
-            contentDescription=describe
-            stateDescription=label+" · "+bytes(if(chosen<0)points.sum() else points[chosen])
-            customActions=listOf(
-                CustomAccessibilityAction(back){select(if(chosen<0)points.lastIndex else (chosen-1).coerceAtLeast(0));true},
-                CustomAccessibilityAction(next){select((chosen+1).coerceAtMost(points.lastIndex));true},
-                CustomAccessibilityAction(reset){select(-1);true})
-        }.pointerInput(data.count){
-            fun index(x:Float)=data.at((x-margin.toPx())/(size.width-2*margin.toPx()).coerceAtLeast(1f))
-            detectTapGestures{val i=index(it.x);select(if(latest==i)-1 else i)}
-        }.pointerInput(data.count){
-            detectHorizontalDragGestures{change,_->change.consume()
-                select(data.at((change.position.x-margin.toPx())/(size.width-2*margin.toPx()).coerceAtLeast(1f)))}
-        }){
-        val pad=margin.toPx()
-        val low=size.height-pad
-        val dx=(size.width-2*pad)/points.lastIndex
-        fun point(i:Int)=Offset(pad+i*dx,low-(low-pad)*points[i].toFloat()/peak)
-        clipRect{
-            repeat(4){k->
-                val y=low-(low-pad)*k/3f
-                drawLine(ink.copy(.09f),Offset(pad,y),Offset(size.width-pad,y),1.dp.toPx(),
-                    pathEffect=PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(),5.dp.toPx())))
+    val margin=7.dp
+    val overlay=if(data.visits.isEmpty())t("Пока нет трафика","No traffic yet") else ""
+    Box(contentAlignment=Alignment.Center){
+        Canvas(Modifier.fillMaxWidth().height(128.dp)
+            .semantics{
+                contentDescription=describe
+                stateDescription=label+" · "+bytes(if(chosen<0)points.sum() else points[chosen])
+                customActions=listOf(
+                    CustomAccessibilityAction(back){select(if(chosen<0)points.lastIndex else (chosen-1).coerceAtLeast(0));true},
+                    CustomAccessibilityAction(next){select((chosen+1).coerceAtMost(points.lastIndex));true},
+                    CustomAccessibilityAction(reset){select(-1);true})
+            }.pointerInput(data.count){
+                fun index(x:Float)=data.at((x-margin.toPx())/(size.width-2*margin.toPx()).coerceAtLeast(1f))
+                detectTapGestures{val i=index(it.x);select(if(latest==i)-1 else i)}
+            }.pointerInput(data.count){
+                detectHorizontalDragGestures{change,_->change.consume()
+                    select(data.at((change.position.x-margin.toPx())/(size.width-2*margin.toPx()).coerceAtLeast(1f)))}
+            }){
+                plot(incoming,outgoing,chosen,ink,warm,violet)
             }
-            // Horizontal tangents avoid overshoot and preserve zero-volume intervals.
-            val curve=Path().apply {
-                moveTo(pad,point(0).y)
-                for(i in 1..points.lastIndex){
-                    val a=point(i-1);val b=point(i)
-                    cubicTo(a.x+dx*.41f,a.y,b.x-dx*.41f,b.y,b.x,b.y)
-                }
-            }
-            val fill=Path().apply{addPath(curve);lineTo(size.width-pad,low);lineTo(pad,low);close()}
-            drawPath(fill,Brush.verticalGradient(listOf(warm.copy(.29f),violet.copy(.15f),violet.copy(.015f))))
-            drawPath(curve,violet.copy(.11f),style=Stroke(8.dp.toPx(),cap=StrokeCap.Round))
-            drawPath(curve,Brush.horizontalGradient(listOf(violet,Color(0xFFCE83C3),warm)),
-                style=Stroke(2.6.dp.toPx(),cap=StrokeCap.Round))
-            val active=if(chosen>=0)chosen else points.indexOfLast{it>0}.coerceAtLeast(0)
-            val marker=point(active)
-            if(chosen>=0)drawLine(warm.copy(.45f),Offset(marker.x,pad),Offset(marker.x,low),1.dp.toPx())
-            drawCircle(warm.copy(.20f),10.dp.toPx(),marker)
-            drawCircle(warm,5.5.dp.toPx(),marker)
-            drawCircle(Color.White,2.6.dp.toPx(),marker)
+        if(overlay.isNotEmpty())Text(overlay,Modifier.background(panel,rounded(20)).padding(11.dp,5.dp),fontSize=13.sp,color=Iris)
+    }
+    val axis=remember(days,locale){SimpleDateFormat(when(days){1->"HH";7->"EE";else->"dd.MM"},locale)}
+    val few=androidx.compose.ui.platform.LocalDensity.current.fontScale>1.4f
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+        val count=if(few)3 else if(days==7)7 else 5
+        repeat(count){k->
+            val i=(points.lastIndex*k.toFloat()/(count-1)).roundToInt()
+            Text(axis.format(Date(data.start+i*data.span)).replaceFirstChar{it.uppercaseChar()},color=Iris,
+                fontSize=12.sp,maxLines=1,modifier=Modifier.clickable{select(if(chosen==i)-1 else i)})
         }
     }
-    Row(Modifier.fillMaxWidth().padding(top=4.dp),horizontalArrangement=Arrangement.SpaceBetween){
-        listOf(0,points.lastIndex/2,points.lastIndex).forEach { i->
-            Text(axis.format(Date(data.start+(i+1)*data.span)),color=soft,fontSize=12.sp)
-        }
+}
+
+@Composable
+fun LivePlot(list:List<Pair<Long,Long>>){
+    val ink=fg
+    val warm=accent
+    val violet=if(ink==Ink)Color(0xFF7543B9) else Lavender
+    val a=list.map{it.first}
+    val b=list.map{it.second}
+    Canvas(Modifier.fillMaxWidth().height(112.dp).glass(19).padding(8.dp)){plot(a,b,-1,ink,warm,violet)}
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.plot(
+    download:List<Long>,upload:List<Long>,chosen:Int,ink:Color,warm:Color,violet:Color
+){
+    val pad=7.dp.toPx()
+    val low=size.height-pad
+    val dx=(size.width-2*pad)/download.lastIndex
+    val peak=maxOf(1L,download.maxOrNull()?:0L,upload.maxOrNull()?:0L)
+    val dash=PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(),4.dp.toPx()))
+    repeat(6){k->
+        val y=low-(low-pad)*k/5f
+        drawLine(ink.copy(.19f),Offset(pad,y),Offset(size.width-pad,y),.7.dp.toPx(),pathEffect=dash)
     }
+    if(chosen>=0)drawLine(ink.copy(.46f),Offset(pad+chosen*dx,pad),Offset(pad+chosen*dx,low),1.dp.toPx())
+    fun series(values:List<Long>,color:Color){
+        if(values.all{it==0L})return
+        val ys=FloatArray(values.size){i->low-(low-pad)*.94f*(values[i].toDouble()/peak).toFloat()}
+        // Monotone cubic Hermite interpolation. Flat intervals and extrema have zero slope.
+        fun slope(i:Int):Float{
+            if(i==0)return ys[1]-ys[0]
+            if(i==ys.lastIndex)return ys[i]-ys[i-1]
+            val a=ys[i]-ys[i-1];val b=ys[i+1]-ys[i]
+            return if(a*b<=0f)0f else 2f*a*b/(a+b)
+        }
+        val curve=Path().apply {
+            moveTo(pad,ys[0])
+            for(i in 1..ys.lastIndex){
+                val x=pad+dx*i
+                cubicTo(x-2*dx/3f,ys[i-1]+slope(i-1)/3f,x-dx/3f,ys[i]-slope(i)/3f,x,ys[i])
+            }
+        }
+        val fill=Path().apply{addPath(curve);lineTo(size.width-pad,low);lineTo(pad,low);close()}
+        drawPath(fill,Brush.verticalGradient(listOf(color.copy(.50f),color.copy(.02f)),ys.minOrNull()?:0f,low))
+        drawPath(curve,color.copy(.10f),style=Stroke(5.dp.toPx(),cap=StrokeCap.Round))
+        drawPath(curve,color,style=Stroke(2.45.dp.toPx(),cap=StrokeCap.Round))
+        val i=if(chosen>=0)chosen else values.lastIndex
+        val marker=Offset(pad+i*dx,ys[i])
+        drawCircle(Color.White,4.6.dp.toPx(),marker)
+        drawCircle(color,3.5.dp.toPx(),marker)
+    }
+    series(download,warm)
+    series(upload,violet)
 }

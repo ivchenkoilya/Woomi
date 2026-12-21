@@ -1,9 +1,9 @@
 #!/bin/bash
 # Capture the installed, signed APK without any profile or traffic on screen.
 set -euo pipefail
-pkg=io.woomi.vpn.preview51
+pkg=io.woomi.vpn.alive20
 mkdir -p captures
-adb install -r WOOMI-VPN-0.5.1.apk
+adb install -r WOOMI-VPN-2.0.0.apk
 adb shell wm size 1080x2340
 adb shell wm density 420
 adb shell cmd uimode night no
@@ -71,7 +71,7 @@ sleep 3
 capture 02-servers
 adb shell input keyevent BACK
 sleep 3
-adb shell input tap 962 220
+touch_label 'Настройки' 'Settings'
 sleep 3
 capture 03-settings
 adb shell input keyevent BACK
@@ -82,12 +82,12 @@ capture 04-night
 adb shell input tap 498 814
 sleep 0.2
 capture 05-idle
-adb shell input tap 770 2195
+touch_label 'Статистика' 'Statistics'
 sleep 3
 capture 06-statistics
 adb shell input keyevent BACK
 sleep 2
-adb shell input tap 822 220
+touch_label 'Профиль' 'Profile'
 sleep 5
 capture 07-id
 adb uninstall "$pkg"
@@ -160,7 +160,7 @@ adb logcat -d -b crash | tail -35
 # Reopen the app with the real test sessions saved by Control. No sample traffic.
 adb shell am start -W -n "$pkg/io.woomi.vpn.MainActivity"
 sleep 5
-adb shell input tap 512 1462
+touch_label 'Статистика' 'Statistics'
 sleep 3
 capture 09-traffic
 adb shell input swipe 165 718 605 718 720

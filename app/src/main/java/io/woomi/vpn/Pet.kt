@@ -5,6 +5,9 @@ import android.content.Context
 import android.hardware.*
 import android.media.*
 import android.opengl.GLSurfaceView
+import android.opengl.GLES30.*
+import android.opengl.GLUtils
+import android.graphics.BitmapFactory
 import android.os.*
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -51,9 +54,11 @@ val LocalSounds = staticCompositionLocalOf<Feedback> { error("No sound context")
 // Only the GL thread touches native scene state. Gesture targets are sampled at frame boundaries.
 class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEventListener {
     companion object { init { System.loadLibrary("stage") } }
-    private external fun initScene(manager:android.content.res.AssetManager?): Long
-    private external fun destroyScene(id:Long)
+    private external fun initScene(): Long
+    private external fun destroyScene(id:Long,current:Boolean)
     private external fun frame(id:Long,w:Int,h:Int,params:FloatArray)
+    private val textures=IntArray(4)
+    @Volatile var mascot=true
     private var scene=0L
     private var sw=0
     private var sh=0
@@ -79,7 +84,7 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
     var react: (Int)->Unit = {}
     init {
         setEGLContextClientVersion(3)
-        setEGLConfigChooser(8,8,8,8,24,0)
+        setEGLConfigChooser(8,8,8,8,0,0)
         setRenderer(this)
         renderMode=RENDERMODE_WHEN_DIRTY
         isClickable=true
@@ -89,12 +94,13 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){
         super.onSizeChanged(w,h,oldw,oldh)
         if(w<=0 || h<=0)return
-        val scale=minOf(1f, (if(detail>=3)1440f else 1080f)/w, (if(detail>=3)1650f else 1320f)/h)
+        val scale=minOf(1f, (if(detail>=3)1440f else if(detail==1)720f else 1080f)/w, (if(detail>=3)1650f else 1320f)/h)
         if(scale<1f)holder.setFixedSize((w*scale).roundToInt(),(h*scale).roundToInt())
         else holder.setSizeFromLayout()
     }
     fun listen(enabled:Boolean){
         sensors.unregisterListener(this)
+        if(!enabled)lean=0f
         if(enabled && tilt && animate) sensors.getDefaultSensor(Sensor.TYPE_GRAVITY)?.let{
             sensors.registerListener(this,it,SensorManager.SENSOR_DELAY_UI)
         }
@@ -102,13 +108,28 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
     override fun onSensorChanged(e:SensorEvent){lean=(-e.values[0]*.026f).coerceIn(-.17f,.17f)}
     override fun onAccuracyChanged(s:Sensor?,i:Int){}
     override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?){
-        if(scene!=0L)destroyScene(scene)
-        scene=initScene(if(detail>=2 && !context.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice)context.assets else null)
+        if(scene!=0L)destroyScene(scene,false)
+        scene=initScene()
+        val small=detail==1 || context.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
+        val options=BitmapFactory.Options().apply{inScaled=false;inSampleSize=if(small)2 else 1}
+        glGenTextures(4,textures,0)
+        intArrayOf(R.drawable.dusk,R.drawable.aurora,R.drawable.plush,R.drawable.hello).forEachIndexed { i,id ->
+            glActiveTexture(GL_TEXTURE0+i)
+            glBindTexture(GL_TEXTURE_2D,textures[i])
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR)
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR)
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE)
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)
+            val bmp=BitmapFactory.decodeResource(resources,id,options)
+            GLUtils.texImage2D(GL_TEXTURE_2D,0,bmp,0)
+            glGenerateMipmap(GL_TEXTURE_2D)
+            bmp.recycle()
+        }
     }
     override fun onSurfaceChanged(gl:GL10?,w:Int,h:Int){sw=w;sh=h}
     override fun onDetachedFromWindow(){
         listen(false)
-        queueEvent{if(scene!=0L){destroyScene(scene);scene=0L}}
+        queueEvent{if(scene!=0L){destroyScene(scene,true);glDeleteTextures(4,textures,0);scene=0L}}
         super.onDetachedFromWindow()
     }
     override fun onDrawFrame(gl:GL10?){
@@ -119,11 +140,10 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
         last=time
         val active=animate && detail>0
         alive.update(if(active)dt else 0f,phase,(now-tapped)*.001f,(now-lastInput)*.001f,
-            pointerX,pointerY,if(tilt)lean else 0f,if(active) intensity else 0f,backgroundMotion)
-        a[10]=color.red;a[11]=color.green;a[12]=color.blue;a[13]=detail.toFloat()
+            pointerX,pointerY,if(tilt && backgroundMotion)lean else 0f,if(active) intensity else 0f,backgroundMotion)
+        a[10]=color.red;a[11]=color.green;a[12]=color.blue;a[13]=if(mascot)detail.toFloat() else -1f
         frame(scene,sw,sh,a)
     }
-    fun moving() = SystemClock.uptimeMillis()-lastInput<2300L
     override fun performClick():Boolean{
         super.performClick()
         tapped=SystemClock.uptimeMillis()
@@ -132,6 +152,7 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
         return true
     }
     override fun onTouchEvent(e:MotionEvent):Boolean {
+        if(!mascot)return false
         if(e.actionMasked==MotionEvent.ACTION_DOWN){
             pointerX=(e.x/width.coerceAtLeast(1)*2-1).coerceIn(-1f,1f)
             pointerY=(1-e.y/height.coerceAtLeast(1)*2).coerceIn(-1f,1f)
@@ -144,29 +165,26 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
 fun Pet(s:Live, modifier:Modifier) {
     LocalRevision.current
     val host=LocalHost.current
-    if(!host.vault.yes("mascot",true)){
-        androidx.compose.foundation.layout.Box(modifier,contentAlignment=androidx.compose.ui.Alignment.Center) {
-            Logo()
-        }
-        return
-    }
+    val show=host.vault.yes("mascot",true)
+    val sky=host.vault.yes("sky",true)
     val sounds=LocalSounds.current
     val v=host.vault
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val scene=remember(host){Theatre(host)}
     val saving=host.getSystemService(PowerManager::class.java).isPowerSaveMode
     val fx=if(saving)minOf(1,v.num("fx",2)) else v.num("fx",2)
-    val motion=fx>0 && v.num("motion",100)>0 && ValueAnimator.areAnimatorsEnabled()
+    val motion=(show || sky) && fx>0 && v.num("motion",100)>0 && ValueAnimator.areAnimatorsEnabled()
     val bg=MaterialTheme.colorScheme.background
-    val tilt=v.yes("tilt",true)
+    val tilt=sky && v.yes("tilt",true)
     val label=t("Поздороваться с Вуми","Say hello to Woomi")
     AndroidView(factory={scene},modifier=modifier,update={
-        it.phase=s.phase;it.detail=fx;it.animate=motion;it.color=bg
-        it.tilt=tilt;it.backgroundMotion=v.yes("sky",true);it.intensity=v.num("motion",100)/100f;it.contentDescription=label
+        it.mascot=show;it.isClickable=show;it.phase=s.phase;it.detail=fx;it.animate=motion;it.color=bg
+        it.tilt=tilt;it.backgroundMotion=sky;it.intensity=v.num("motion",100)/100f;it.contentDescription=if(show)label else null
         it.react={ i ->
             if(v.yes("haptic",true))it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             sounds.play(i)
         }
+
         if(!motion)it.requestRender()
     })
     DisposableEffect(scene,lifecycle,tilt,motion,fx){
@@ -176,9 +194,8 @@ fun Pet(s:Live, modifier:Modifier) {
             var last=0L
             override fun doFrame(time:Long){
                 val interval=when {
-                    !motion && !scene.moving() -> 160_000_000L
-                    fx==1 -> 31_000_000L
-                    fx>=3 || scene.moving() -> 15_000_000L
+                    fx>=3 -> 0L
+                    fx==1 -> 30_000_000L
                     (scene.display?.refreshRate ?: 60f)<110f -> 0L
                     else -> 14_000_000L
                 }

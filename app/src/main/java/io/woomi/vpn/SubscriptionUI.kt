@@ -75,7 +75,7 @@ private fun ProtectedDialog(title:String,value:String?,busy:Boolean,error:String
 }
 
 @Composable
-fun Subscriptions(enabled:Boolean) {
+fun Subscriptions(enabled:Boolean,filter:String,search:(String)->Unit) {
     val a=LocalHost.current
     val m=a.vm
     val v=m.v
@@ -138,114 +138,142 @@ fun Subscriptions(enabled:Boolean) {
             confirmButton={TextButton({v.deleteBook(item.id);pending=null},enabled=enabled){Text(t("Удалить","Remove"))}},
             dismissButton={TextButton({pending=null}){Text(t("Отмена","Cancel"))}})
     }
-    Cell(t("Добавить подписку","Add subscription"),t("Ссылка или ключ · VLESS, Trojan, VMess, SS","URL or key · VLESS, Trojan, VMess, SS"),
-        Icons.Rounded.AddLink,enabled=enabled && idle){error="";m.importBook=true}
+    if(ids.isNotEmpty()){
+        val book=books.firstOrNull{it.id==active} ?: books.firstOrNull{v.str("selected").startsWith(it.id+"-")} ?: books.firstOrNull()
+        ServerBanner(enabled && idle && book!=null,if(task=="auto")t("Проверяю отклик…","Testing…") else
+            if(books.size>1)book?.title.orEmpty() else t("Самый быстрый сервер","Fastest server")){
+            if(book!=null && idle){
+                task="auto"
+                scope.launch{
+                    try{
+                        val results=mutableListOf<Pair<RouteKey,Int>>()
+                        withTimeoutOrNull(15000L){
+                            for(batch in book.keys.chunked(4)){
+                                val tests=batch.map{r->async(Dispatchers.IO){r to r.latency()}}
+                                tests.awaitAll().forEach{(r,ms)->
+                                    pings[r.id]=ms
+                                    if(ms>0)results.add(r to ms)
+                                }
+                            }
+                        }
+                        val fastest=results.minByOrNull{it.second}?.first
+                        if(fastest==null)m.msg("Нет ответа от серверов","No server responded")
+                        else if(!state.value.phase.busy() && book.id in v.set("subs")){
+                            v.choose(book,fastest);m.show(Page.HOME)
+                        }
+                    }finally{task=""}
+                }
+            }
+        }
+        FindField(filter,t("Страна или город","Country or city"),search)
+    }
     if(error.isNotEmpty() && !m.importBook)Info(error)
     books.forEach{book->
         androidx.compose.runtime.key(book.id){
-            val isCurrent=v.str("selected").startsWith(book.id+"-")
-            val expanded=active==book.id || (books.size==1 && active!="closed")
-            fun date(time:Long)=DateFormat.format("dd.MM.yyyy",Date(time)).toString()
-            Column(Modifier.fillMaxWidth().clip(rounded(24)).background(Brush.linearGradient(
-                listOf(Color(0xFF49356E),Color(0xFF231E40)))).padding(16.dp),
-                verticalArrangement=Arrangement.spacedBy(7.dp)){
-                Row(Modifier.fillMaxWidth().clickable{active=if(expanded)"closed" else book.id},
-                    verticalAlignment=Alignment.CenterVertically){
-                    Column(Modifier.weight(1f)){
-                        Text(book.title,color=Paper,fontFamily=Heavy,fontSize=20.sp,maxLines=2)
-                        Text(t("Серверов ","Servers ")+book.keys.size+"  ·  "+DateFormat.format("dd.MM HH:mm",Date(book.updated)),
-                            color=Color(0xFFD8CCEF),fontSize=12.sp)
-                    }
-                    Icon(if(expanded)Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,t("Раскрыть","Expand"),tint=Paper)
+            val expanded=filter.isNotEmpty() || active==book.id || (books.size==1 && active!="closed")
+            var details by remember { mutableStateOf(false) }
+            var limit by remember(filter){mutableIntStateOf(12)}
+            val fav=v.set("fav")
+            var sort by remember{mutableIntStateOf(0)}
+            val filtered=book.keys.filter{(it.title+" "+it.protocol).contains(filter,true) && (sort!=2 || book.keyId(it) in fav)}
+                .sortedBy{if(sort==1)pings[it.id]?.takeIf{n->n>0}?:Int.MAX_VALUE else 0}
+            val shown=filtered.take(limit)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Fit(if(books.size==1)t("Моя подписка","My subscription") else book.title,20,
+                    Modifier.weight(1f).clickable{active=if(expanded)"closed" else book.id}.padding(vertical=9.dp))
+                if(book.source.isNotBlank())IconButton({load(book.source,book.id)},enabled=idle && enabled){
+                    Icon(Icons.Rounded.Refresh,t("Обновить","Refresh"),tint=accent)
                 }
-                if(expanded){
+                IconButton({details=!details}){Icon(Icons.Rounded.MoreHoriz,t("Управление подпиской","Manage subscription"),tint=Iris)}
+            }
+            if(task==book.id || task=="auto" || task=="ping")LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(details){
+                Column(Modifier.fillMaxWidth().glass().padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                    Text(book.title,fontFamily=Heavy,fontSize=17.sp)
+                    Info(t("Серверов ","Servers ")+book.keys.size+"  ·  "+DateFormat.format("dd.MM HH:mm",Date(book.updated)))
                     val quota=when{
                         book.total>0 && book.used>=0 -> t("Осталось ","Left ")+bytes((book.total-book.used).coerceAtLeast(0))+t(" из "," of ")+bytes(book.total)
                         book.total>0 ->t("Лимит ","Quota ")+bytes(book.total)
                         book.total==0L ->t("Без лимита","Unlimited")
                         else -> t("Лимит не указан","Quota unavailable")
                     }
-                    Text(quota,color=Paper,fontWeight=FontWeight.Bold)
+                    Text(quota,fontWeight=FontWeight.Bold)
                     if(book.total>0 && book.used>=0)LinearProgressIndicator(
-                        progress={1f-(book.used.toFloat()/book.total).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),
-                        color=Color(0xFFFF9D69),trackColor=Color.White.copy(.16f))
-                    if(book.used>=0)Text(t("Потрачено ","Used ")+bytes(book.used),color=Paper,fontSize=13.sp)
-                    val expires=when {
+                        progress={1f-(book.used.toFloat()/book.total).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),color=accent)
+                    if(book.used>=0)Info(t("Потрачено ","Used ")+bytes(book.used))
+                    Info(when {
                         book.expires>0 && book.expires<253402300800L ->
-                            (if(book.expires*1000L<System.currentTimeMillis())t("Истекла ","Expired ") else t("Действует до ","Expires "))+date(book.expires*1000L)
-                        book.expires==0L -> t("Без срока действия","No expiry")
+                            (if(book.expires*1000L<System.currentTimeMillis())t("Истекла ","Expired ") else t("Действует до ","Expires "))+DateFormat.format("dd.MM.yyyy",Date(book.expires*1000L))
+                        book.expires==0L ->t("Без срока действия","No expiry")
                         else ->t("Срок не указан","Expiry unavailable")
+                    })
+                    if(book.skipped>0)Info(t("Пропущено несовместимых или повторных записей · ","Skipped duplicates or unsupported · ")+book.skipped)
+                    Row{
+                        if(book.source.isNotBlank())IconButton({a.url(book.website)}){Icon(Icons.Rounded.Language,t("Сайт","Website"))}
+                        IconButton({key=book.source.ifEmpty{book.keys.first().raw}}){Icon(Icons.Rounded.Key,t("Ключ подписки","Subscription key"))}
+                        IconButton({pending=book},enabled=enabled&&idle){Icon(Icons.Rounded.DeleteOutline,t("Удалить","Delete"))}
                     }
-                    Text(expires,color=Paper,fontSize=14.sp)
-                    if(book.skipped>0)Text(t("Пропущено несовместимых или повторных записей · ","Skipped duplicates or unsupported · ")+book.skipped,color=Paper,fontSize=12.sp)
-                    if(task==book.id)LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-                        if(book.source.isNotBlank()){
-                            FilledTonalButton({load(book.source,book.id)},enabled=idle,contentPadding=PaddingValues(10.dp)){
-                                Icon(Icons.Rounded.Refresh,null,Modifier.size(18.dp))
-                                Text(t(" Обновить"," Refresh"),fontSize=13.sp)
-                            }
-                            IconButton({a.url(book.website)}){Icon(Icons.Rounded.Language,t("Сайт","Website"),tint=Paper)}
+                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                        listOf(t("Список","All"),"TCP",t("Избранное","Favorites")).forEachIndexed{i,title->
+                            FilterChip(sort==i,{sort=i},{Text(title)})
                         }
-                        IconButton({key=book.source.ifEmpty{book.keys.first().raw}}){
-                            Icon(Icons.Rounded.Key,t("Ключ подписки","Subscription key"),tint=Paper)}
-                        IconButton({pending=book},enabled=enabled&&idle){
-                            Icon(Icons.Rounded.DeleteOutline,t("Удалить","Delete"),tint=Paper.copy(if(enabled)1f else .5f))}
+                    }
+                    TextButton({ping(shown)},enabled=idle && enabled && shown.isNotEmpty()){
+                        Text(t("Измерить отклик TCP","Test TCP latency"))
                     }
                 }
             }
             if(expanded){
-                var filter by remember{mutableStateOf("")}
-                var limit by remember{mutableIntStateOf(12)}
-                Field(filter,t("Найти сервер","Search servers")){filter=it;limit=12}
-                val fav=v.set("fav")
-                var sort by remember{mutableIntStateOf(0)}
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    listOf(t("Список","All"),"TCP",t("Избранное","Favorites")).forEachIndexed{i,title->
-                        FilterChip(sort==i,{sort=i},{Text(title)})
-                    }
-                }
-                val filtered=book.keys.filter{it.title.contains(filter,true) && (sort!=2 || book.keyId(it) in fav)}
-                    .sortedBy{if(sort==1)pings[it.id]?.takeIf{n->n>0}?:Int.MAX_VALUE else 0}
-                val shown=filtered.take(limit)
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    Text(t("Пинг TCP","TCP ping"),Modifier.weight(1f),fontWeight=FontWeight.Bold)
-                    TextButton({ping(shown)},enabled=idle && enabled && shown.isNotEmpty()){
-                        Text(if(task=="ping")t("Проверяю…","Testing…") else t("Проверить список","Test list"))
-                    }
-                }
-                Info(t("Пинг проверяет отклик порта. Статус VPN подтверждается запросом через туннель.",
-                    "Ping measures port response. VPN status requires a successful tunnel check."))
-                shown.forEach{r->
-                    val id=book.keyId(r)
-                    val selected=isCurrent && v.str("selected")==id
-                    val online=current.id==id && current.phase==Phase.ONLINE
-                    val ms=pings[r.id]
-                    val status=when{
-                        online->"HTTPS · "+current.time+" ms"
-                        current.id==id && current.phase.busy()->current.phase.label(v.ru)
-                        ms==null->t("Пинг","Ping")
-                        ms==0->"…"
-                        ms<0->t("Нет ответа","Timeout")
-                        else->"$ms ms"
-                    }
-                    Row(Modifier.fillMaxWidth().clip(rounded(20)).background(panel).padding(start=12.dp,end=3.dp),
-                        verticalAlignment=Alignment.CenterVertically){
-                        Column(Modifier.weight(1f).clickable(enabled && idle){
-                            v.choose(book,r);m.show(Page.HOME);a.connect()
-                        }.padding(vertical=13.dp)){
-                            Text(r.title,color=fg,fontWeight=FontWeight.Bold,maxLines=2)
-                            Text((if(online)v.t("Подключён · ","Online · ") else if(selected)v.t("Выбран · ","Selected · ") else "")+r.protocol,color=if(selected)accent else soft,fontSize=12.sp)
+                if(shown.isEmpty())Info(t("Ничего не найдено","No matches"))
+                else Column(Modifier.fillMaxWidth().glass(19)){
+                    shown.forEachIndexed { index,r->
+                        val id=book.keyId(r)
+                        val selected=v.str("selected")==id
+                        val online=current.id==id && current.phase==Phase.ONLINE
+                        val ms=if(online)current.time else pings[r.id]
+                        var menu by remember(id){mutableStateOf(false)}
+                        if(index>0)HorizontalDivider(Modifier.padding(horizontal=13.dp),color=Edge.copy(.65f))
+                        Row(Modifier.fillMaxWidth().then(if(selected)Modifier.glass(18,true) else Modifier)
+                            .padding(start=12.dp,end=2.dp),verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                            Row(Modifier.weight(1f).clickable(enabled && idle){
+                                v.choose(book,r);m.show(Page.HOME);a.connect()
+                            }.padding(vertical=11.dp),verticalAlignment=Alignment.CenterVertically,
+                                horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                                ServerMark(r.title,diameter=38.dp)
+                                Column(Modifier.weight(1f)){
+                                    Fit(placeTitle(r.title),16)
+                                    Fit(r.protocol+(if(id in fav)"  ★" else ""),13,color=Iris,heavy=false)
+                                }
+                            }
+                            Box(Modifier.heightIn(min=46.dp).clickable(enabled && idle){ping(listOf(r))},contentAlignment=Alignment.Center){
+                                if(ms!=null && ms>0)ResponseTime(ms)
+                                else Fit(when{ms==null->t("Пинг","Ping");ms==0->"…";else->t("Нет связи","Timeout")},12,color=Iris,heavy=false)
+                            }
+                            Box{
+                                IconButton({menu=true}){
+                                    Icon(if(selected)Icons.Rounded.CheckCircleOutline else Icons.Rounded.RadioButtonUnchecked,
+                                        t("Действия сервера","Server options"),tint=if(selected)Good else Iris)
+                                }
+                                DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                                    DropdownMenuItem(text={Text(t("Выбрать","Select"))},enabled=enabled && idle,
+                                        onClick={menu=false;v.choose(book,r);m.show(Page.HOME)})
+                                    DropdownMenuItem(text={Text(if(id in fav)t("Убрать из избранного","Unfavorite") else t("В избранное","Favorite"))},
+                                        onClick={menu=false;v.put("fav",if(id in fav)fav-id else fav+id)})
+                                    DropdownMenuItem(text={Text(t("Ключ сервера","Server key"))},onClick={menu=false;key=r.raw})
+                                }
+                            }
                         }
-                        TextButton({ping(listOf(r))},enabled=enabled&&idle,contentPadding=PaddingValues(5.dp)){
-                            Text(status,fontSize=12.sp,color=if(online || (ms?:-1)>0)accent else soft)}
-                        IconButton({v.put("fav",if(id in fav)fav-id else fav+id)}){
-                            Icon(if(id in fav)Icons.Rounded.Star else Icons.Rounded.StarOutline,t("Избранное","Favorite"),tint=accent)}
-                        IconButton({key=r.raw}){Icon(Icons.Rounded.Key,t("Ключ сервера","Server key"),tint=soft)}
                     }
                 }
                 if(filtered.size>limit)TextButton({limit+=12}){Text(t("Показать ещё","Show more"))}
             }
         }
+    }
+    Row(Modifier.fillMaxWidth().glass(18).border(1.dp,Iris,rounded(18)).clickable(enabled && idle){
+        error="";m.importBook=true
+    }.padding(19.dp,15.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
+        Icon(Icons.Rounded.Link,null,tint=accent)
+        Fit(t("Добавить подписку","Add subscription"),17)
     }
 }

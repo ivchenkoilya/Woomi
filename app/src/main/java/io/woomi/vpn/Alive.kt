@@ -17,10 +17,11 @@ fun mood(phase: Phase, age: Float, tap: Float, inactive: Float): Mood = when {
     else -> Mood.IDLE
 }
 
-// Render thread only. Array indices are shared with Theatre_frame in studio/plush.inc.
+// Render thread only. Array indices are shared with Theatre_frame in studio/alive.cpp.
 class Alive(private val random: Random = Random.Default) {
-    val a = FloatArray(22)
+    val a = FloatArray(25)
     private var t=0f
+    private var raised=0f
     private var last=Phase.OFF
     private var changed=0f
     private var lookAt=1.15f
@@ -79,7 +80,6 @@ class Alive(private val random: Random = Random.Default) {
         }
         val wavePhase=(t-waveAt)/waveDuration
         val wave=ease(wavePhase/.43f)*ease((1f-wavePhase)/.46f)
-        fun pulse(time:Float,span:Float)=if(time>0 && time<span)sin(time*PI.toFloat()/span) else 0f
         fun follow(i:Int,target:Float,k:Float=6f){
             a[i]+= (target-a[i])*(if(amount==0f)1f else 1-exp(-dt*k))
         }
@@ -91,18 +91,32 @@ class Alive(private val random: Random = Random.Default) {
         follow(2,(lean+.043f*sin(t*.79f)+.018f*cos(t*.45f)+if(focus)(variant-.5f)*.43f else 0f)*amount,2.6f)
         follow(3,glance*amount,if(focus)6f else 3.8f)
         follow(4,(when{focus->y+.3f;busy->-.36f;win->.42f;else->gy-bow*.62f})*amount,if(focus)6f else 3.8f)
-        a[5]=amount*when {win->pulse(age-.12f,.68f)*(1.2f+variant*.45f);focus->1.12f*ease(tap/.45f)*ease((1.02f-tap)/.57f);else->0f}
+        follow(5,amount*when {win->ease(age/.50f)*ease((1.24f-age)/.74f)*(1.2f+variant*.45f);focus->1.12f*ease(tap/.45f)*ease((1.02f-tap)/.57f);else->0f},10f)
         follow(6,if(busy).12f+.08f*sin(t*3) else 0f)
-        follow(7,when {phase==Phase.ONLINE->1f;worried->.21f;else->0f},3.8f)
+        follow(7,when {phase==Phase.ONLINE->1f;worried && a[7]>.14f->.14f;else->0f},1.65f)
         follow(8,if(busy)1f else 0f,4f)
         follow(9,amount*when {win->1f;focus && variant>.54f->.8f;idle->.94f*wave;else->0f},3.6f)
-        a[14]=0f
+        // Blend the two photographed poses while the shoulders are moving.
+        val direction=if(phase==Phase.ONLINE)1f else -1f
+        raised=if(amount==0f) (if(direction>0)1f else 0f)
+            else (raised+direction*dt/.54f).coerceIn(0f,1f)
+        a[14]=ease(raised)
+        a[22]=amount
+        val waveTime=if(focus)tap else age
+        val greet=when {
+            focus -> ease(tap/.40f)*ease((1.65f-tap)/.68f)
+            phase==Phase.ONLINE -> ease(age/.52f)*ease((3.18f-age)/.96f)
+            else -> 0f
+        }
+        val wrist=sin(5.05f*waveTime+variant)*.134f*greet+.025f*sin(t*.82f)+.054f*wave
+        follow(23,wrist*amount*a[14],14f)
         follow(15,if(sleep)1f else 0f,3f)
         a[16]=ease((t-blinkAt)/.14f)*ease((blinkAt+.34f-t)/.18f)*amount
-        a[17]=if(focus && variant<=.54f)pulse(tap-.51f,.31f)*amount else 0f
+        a[17]=if(focus && variant<=.54f)ease((tap-.43f)/.16f)*ease((.81f-tap)/.20f)*amount else 0f
         follow(18,bow)
         follow(19,if(win)amount else 0f)
         follow(20,if(failed)1f else 0f)
+        a[24]=if(background)a[2] else 0f
         if(background)a[21]+=dt*amount*1.16f
     }
 }

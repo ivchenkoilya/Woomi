@@ -97,7 +97,7 @@ fun Welcome(){
                 Logo()
                 Text(" ID",fontFamily=Heavy,fontSize=26.sp,color=accent)
             }
-            Text("A L I V E   E D I T I O N",color=soft,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
+            Text("A L I V E   E D I T I O N   2.0",color=soft,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
             Account(true, (this@BoxWithConstraints.maxHeight*.40f).coerceIn(178.dp,390.dp))
         }
     }
@@ -244,9 +244,9 @@ fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
                 shape=rounded(20),leadingIcon={Icon(Icons.Rounded.MailOutline,null)},label={Text(t("Электронная почта","Email"))},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email))
             val valid=idle && left==0 && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
             Button({run(if(deviceOnly)"device" else "send")},enabled=valid,contentPadding=PaddingValues(0.dp),
-                modifier=Modifier.fillMaxWidth().height(60.dp),shape=rounded(22),
+                modifier=Modifier.fillMaxWidth().height(60.dp),shape=CircleShape,
                 colors=ButtonDefaults.buttonColors(containerColor=Color.Transparent,disabledContainerColor=Color.Transparent)){
-                Row(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xFFFFBB82),Orange))).padding(horizontal=21.dp),
+                Row(Modifier.fillMaxSize().background(Sunrise).padding(horizontal=21.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                     Text((if(deviceOnly)t("Продолжить","Continue") else t("Получить код","Send code"))+(if(left>0)" · $left s" else ""),color=Ink,fontFamily=Heavy,fontSize=19.sp)
                     Icon(Icons.Rounded.East,null,tint=Ink)
@@ -304,7 +304,7 @@ fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
 }
 
 @Composable
-fun ManagedServers(enabled:Boolean){
+fun ManagedServers(enabled:Boolean,query:String){
     val a=LocalHost.current
     val v=a.vault
     var result by remember{mutableStateOf<JSONObject?>(null)}
@@ -324,8 +324,13 @@ fun ManagedServers(enabled:Boolean){
     if(working)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(error.isNotEmpty())Info(error)
     val nodes=result?.rows("servers")?:return
-    if(nodes.isEmpty())Info(t("Проверенных серверов пока нет. Импортируй свой профиль ниже.","No managed locations yet. Import your own configuration below."))
-    nodes.forEach{n->
+    if(nodes.isEmpty())Info(t("Проверенных серверов пока нет. Импортируй свой профиль.","No managed locations yet. Import your own configuration."))
+    val visible=nodes.filter{ n->
+        val code=n.optString("country")
+        (n.optString("city")+" "+code+" "+java.util.Locale("",code).getDisplayCountry(
+            if(v.ru)java.util.Locale("ru") else java.util.Locale.ENGLISH)).contains(query,true)
+    }
+    visible.forEach{n->
         val country=n.getString("country")
         val live=n.optBoolean("available")
         val load=if(n.isNull("load"))"" else " · "+n.optInt("load")+"%"

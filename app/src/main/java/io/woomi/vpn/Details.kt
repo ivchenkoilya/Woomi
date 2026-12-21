@@ -46,24 +46,20 @@ fun Details(page: Page, s: Live, rev: Int) {
             Page.SAFETY -> t("Защита", "Protection")
             else -> "WOOMI VPN"
         }
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 10.dp),
+    val tab=page==Page.APPS || page==Page.DATA
+    Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally) {
+        if(tab)OrbitTitle(title)
+        else Row(
+            Modifier.widthIn(max=660.dp).fillMaxWidth().padding(16.dp,10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircleIcon(Icons.AutoMirrored.Rounded.ArrowBack, t("Назад", "Back")) { m.back() }
             Spacer(Modifier.width(14.dp))
-            Text(
-                title,
-                Modifier.weight(1f),
-                fontFamily = Heavy,
-                fontWeight = FontWeight.Black,
-                fontSize = 26.sp,
-                lineHeight = 29.sp,
-            )
+            Fit(title,26,Modifier.weight(1f),min=16)
             if (page == Page.NODES && enabled)
                 CircleIcon(Icons.Rounded.Add, t("Добавить", "Add")) { if(BuildConfig.PERSONAL)m.importBook=true else m.add() }
         }
+        Box(Modifier.weight(1f).widthIn(max=660.dp).fillMaxWidth().padding(horizontal=16.dp)){
         key(page) {
             if (page == Page.APPS) {
                 Routing(enabled)
@@ -139,7 +135,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Частые вопросы","FAQ")){a.url("$SITE/#faq")}
                             Cell(t("Обратная связь","Contact support")){a.url("https://github.com/ivchenkoilya/Woomi/issues")}
                             Cell(t("Код и лицензии","Source and licenses")){a.url("https://github.com/ivchenkoilya/Woomi/blob/main/LICENSES.md")}
-                            Info("WOOMI VPN   ·   0.5.1   /   ALIVE EDITION")
+                            Info("WOOMI VPN   ·   2.0.0   /   ALIVE EDITION")
                         }
                         Page.PROFILE -> {
                             Account()
@@ -156,7 +152,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Исходный код и лицензии", "Source & licenses")) {
                                 a.url("https://github.com/ivchenkoilya/Woomi")
                             }
-                            Info("0.5.1   ·   ALIVE EDITION")
+                            Info("2.0.0   ·   ALIVE EDITION")
                         }
                         Page.NETWORK -> Network(enabled)
                         Page.SAFETY -> {
@@ -302,6 +298,8 @@ fun Details(page: Page, s: Live, rev: Int) {
                     }
                 }
         }
+        }
+        if(tab)OrbitNav(page)
     }
 }
 
@@ -320,7 +318,6 @@ fun Nodes(enabled: Boolean) {
     val v = m.v
     var q by remember { mutableStateOf("") }
     var order by remember { mutableIntStateOf(0) }
-    ManagedServers(enabled)
     val recent=v.visits().map{it.id}.distinct()
     val profiles = v.list().sortedBy{recent.indexOf(it.id).let{i->if(i<0)Int.MAX_VALUE else i}}
     val fav = v.set("fav")
@@ -333,10 +330,32 @@ fun Nodes(enabled: Boolean) {
             2 -> filtered.filter { it.id in fav }
             else -> filtered
         }
+    val hasBooks=v.set("subs").isNotEmpty()
+    val publicAuto=BuildConfig.PERSONAL && !hasBooks && profiles.isEmpty()
+    if(BuildConfig.PERSONAL && hasBooks){
+        Subscriptions(enabled,q){q=it}
+    } else {
+        if(publicAuto || profiles.isNotEmpty()){
+            ServerBanner(enabled,when {
+                publicAuto->t("Публичные узлы · Только для тестов","Public relays · Tests only")
+                best!=null->t("Самый быстрый сервер","Fastest measured")
+                else->t("Свой сервер","Your profile")
+            }){
+                if(publicAuto){v.put("selected","pool-auto");v.put("best",false)}
+                else {
+                    val target=best ?: profiles.first()
+                    v.put("selected",target.id)
+                    v.put("best",best!=null)
+                }
+                m.show(Page.HOME)
+            }
+        }
+        FindField(q,t("Страна или город","Country or city")){q=it}
+        if(BuildConfig.PERSONAL)Subscriptions(enabled,q){q=it}
+    }
     if (BuildConfig.PERSONAL) {
-        Subscriptions(enabled)
-        var opt by remember{mutableStateOf(v.selected()?.shared==true)}
-        Cell(t("Сторонние публичные узлы","Third-party relays"),t("Только для тестов · Операторы неизвестны","Testing only · Unknown operators"),Icons.Rounded.WarningAmber){opt=!opt}
+        var opt by remember{mutableStateOf(false)}
+        Cell(t("Публичные узлы","Public relays"),t("Только для тестов","For testing only"),Icons.Rounded.WarningAmber){opt=!opt}
         if(opt){
         val servers by publicServers.collectAsStateWithLifecycle()
         val live by state.collectAsStateWithLifecycle()
@@ -367,6 +386,7 @@ fun Nodes(enabled: Boolean) {
         Section(t("Публичные серверы","Public servers"))
         if(servers.isEmpty()) Info(t("Здесь появятся до пяти серверов, которые ответили из твоей сети.","Up to five relays that respond on your network will appear here."))
         servers.forEachIndexed { index,node ->
+            if(!("${v.poolName(index+1)} ${node.ip} ${node.protocol}").contains(q,true))return@forEachIndexed
             Cell(v.poolName(index+1),node.protocol+"  ·  "+node.ip+"  ·  "+node.ms+" ms",
                 if(live.relay==node.ip || !live.phase.busy() && v.selected()?.shared==true && v.slot()==index+1)
                     Icons.Rounded.CheckCircle else Icons.Rounded.Public,
@@ -380,8 +400,7 @@ fun Nodes(enabled: Boolean) {
     }
 
     if (profiles.isNotEmpty()) {
-        Field(q, t("Поиск по названию", "Search")) { q = it }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(t("Недавние", "Recent"), "HTTPS", t("Избранное", "Favorites")).forEachIndexed {
                 i,
                 label ->
@@ -446,6 +465,7 @@ fun Nodes(enabled: Boolean) {
             )
     }
     Action(t("Импорт WireGuard", "Import WireGuard"), enabled) { m.add() }
+    ManagedServers(enabled,q)
 
 }
 
@@ -606,7 +626,7 @@ fun Routing(enabled: Boolean) {
             )
         }
         if (v.num("mode") != 0) {
-            item { Field(query, t("Найти приложение", "Search apps")) { query = it } }
+            item { FindField(query, t("Найти приложение", "Search apps")) { query = it } }
             item { Toggle(t("Системные приложения", "System apps"), "system", true) }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -782,7 +802,7 @@ fun Data(s: Live) {
     val list by samples.collectAsStateWithLifecycle()
     val fmt = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
     val up = Color(0xFF9953E7)
-    Cell(s.phase.label(v.ru), v.selected()?.title(v) ?: "WireGuard")
+    Analytics(v.visits())
     if (s.phase.busy() && s.phase != Phase.PAUSED) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("↓ " + bytes(s.down) + "/s", color = accent, fontWeight = FontWeight.Bold)
@@ -792,32 +812,7 @@ fun Data(s: Live) {
                 fontWeight = FontWeight.Bold,
             )
         }
-        Canvas(
-            Modifier.fillMaxWidth().height(104.dp).background(panel, rounded(20)).padding(14.dp)
-        ) {
-            val peak = (list.maxOfOrNull { maxOf(it.first, it.second) } ?: 0).coerceAtLeast(1)
-            list.forEachIndexed { i, x ->
-                val pos = size.width * (60 - list.size + i) / 60f
-                drawLine(
-                    Orange,
-                    androidx.compose.ui.geometry.Offset(pos, size.height),
-                    androidx.compose.ui.geometry.Offset(
-                        pos,
-                        size.height * (1f - x.first.toFloat() / peak),
-                    ),
-                    2.dp.toPx(),
-                )
-                drawLine(
-                    up,
-                    androidx.compose.ui.geometry.Offset(pos + 4f, size.height),
-                    androidx.compose.ui.geometry.Offset(
-                        pos + 4f,
-                        size.height * (1f - x.second.toFloat() / peak),
-                    ),
-                    1.dp.toPx(),
-                )
-            }
-        }
+        if(list.size>=2)LivePlot(list)
         Cell(
             s.protocol,
             "↓ " + bytes(s.rx) + "    ↑ " + bytes(s.tx),
@@ -844,22 +839,5 @@ fun Data(s: Live) {
             }
         }
         Action(t("Переподключиться", "Reconnect")) { a.command("restart") }
-    }
-    val sessions = v.visits()
-    Analytics(sessions)
-    Section(t("Последние сеансы", "Recent sessions") + "  ·  " + sessions.size)
-    if (sessions.isEmpty())
-        Info(
-            t(
-                "Завершённые сеансы с подтверждённым обменом появятся здесь.",
-                "Completed sessions with peer traffic appear here.",
-            )
-        )
-    sessions.forEach {
-        Cell(
-            it.server.ifBlank{it.id}+"  "+fmt.format(Date(it.date)),
-            "↓ " + bytes(it.down) + "    ↑ " + bytes(it.up),
-            end = elapsed(it.seconds),
-        )
     }
 }
