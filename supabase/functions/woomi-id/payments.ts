@@ -8,7 +8,11 @@ export interface PaymentProvider {
 // Only server-side credentials belonging to a YooKassa test shop are accepted.
 // The API is queried independently. No entitlement decision uses fields from a webhook alone.
 export class YooSandbox implements PaymentProvider {
-  constructor(private shop:string,private key:string,private site:string){
+  private shop:string
+  private key:string
+  private site:string
+  constructor(shop:string,key:string,site:string){
+    this.shop=shop;this.key=key;this.site=site
     if(!shop || !key.startsWith('test_') || !site.startsWith('https://')) throw Error()
   }
   private async call(path:string,body?:object,id?:string){

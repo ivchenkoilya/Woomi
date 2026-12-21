@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import handler from './api/checkout.js'
+import handler from './legacy/checkout.js'
 import {randomUUID} from 'node:crypto'
 
 const origin='https://woomi.example', secret='t'.repeat(44)

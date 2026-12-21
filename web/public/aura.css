@@ -101,3 +101,29 @@ details[open] summary{color:#ffb98e}.faq p{max-width:780px}.faq details:last-chi
 .visual:not(:has(.ready)) .caption{visibility:hidden}
 @media(min-width:460px) and (max-width:730px){nav>a[href="#plans"]{display:block!important;font-size:12px}.logo{font-size:23px}.logo span{width:15px;height:15px}.capsule{padding:9px;font-size:12px}nav{gap:10px}}
 @media(max-width:730px){.hero{padding-top:22px}.visual h1{margin-bottom:6px}.caption{margin-bottom:3px}}
+:root{--bg:#0d0b16;--peach:#ffb77d}
+.pet,.pet:active{cursor:pointer}
+#plans{background:linear-gradient(135deg,#2c2146cc,#181425ef 60%);border:1px solid #9874f548;box-shadow:0 26px 80px #06051070;border-radius:32px}
+#plans h2{margin-top:22px;font-size:clamp(25px,3vw,32px);line-height:1.12;overflow-wrap:anywhere}
+#plans .muted{margin:9px 0 22px}
+#plans label{font-size:13px;color:#d6cdec}
+input{display:block;box-sizing:border-box;width:100%;border-radius:16px;padding:16px;border:1px solid #bbb1ed44;color:#f8f5ff;background:#0d0b16a6;margin:7px 0 14px;font:16px system-ui}
+input:focus{outline:2px solid #9874f5}
+#plans .pay{background:linear-gradient(105deg,#ffb77d,#ff783d);border-radius:17px;padding:16px;font-size:17px}
+#plans .small{font-size:12px;line-height:1.6;margin:13px 0 0}
+#plans a,#account button,#again button{color:#ffb77d;font-size:13px}
+#account button,#again button{padding:12px 0;min-height:44px}
+#alert{font-size:14px;line-height:1.45;color:#d9c9ff;margin-top:12px}
+.offers{margin-top:21px;border-top:1px solid var(--line)}
+.offers h3{font-size:18px;margin:16px 0 8px}
+#pricing .row{padding:6px 0;font-size:14px}
+#pricing b{font-family:W;color:#d5c7fd}
+#pricing span{color:#f8f5ff}
+#otp{font:900 26px W,monospace;padding:12px 0 12px 5%;letter-spacing:.98em;background:repeating-linear-gradient(90deg,#100c1f 0 14%,transparent 14% 16.66%);border:0;border-radius:6px}
+#history details{border-bottom:1px solid var(--line);padding:13px 0;font-size:14px}
+#history p{color:var(--muted);margin:8px 0}
+.scene.mail:after{position:absolute;content:'✉';color:#ffb77d;font-size:50px;top:13%;right:7%;z-index:3;animation:drift 2s ease-in-out alternate infinite}
+.legal{max-width:730px;padding:64px 0;line-height:1.65}
+.legal p{color:#cac4db;margin-top:18px}
+.legal a{color:var(--peach)}
+@media(max-width:730px){.hero{padding-top:25px}.scene{width:min(61vw,260px)}#plans{padding:22px}.checkout{width:100%}.whisper{display:none}footer{flex-wrap:wrap}}

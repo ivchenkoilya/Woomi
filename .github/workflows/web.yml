@@ -19,14 +19,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test test.mjs
+      - run: npm test
       - name: Exercise order lifecycle on disposable PostgreSQL
         run: |
           sudo systemctl start postgresql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role;'
           sudo -u postgres psql -v ON_ERROR_STOP=1 < inventory.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 < test.sql
-      - name: Test WebGL, Android viewport, help and demo checkout
+      - name: Test WebGL, Android viewport, help and WOOMI ID
         run: |
           python -m venv "$RUNNER_TEMP/qa"
           source "$RUNNER_TEMP/qa/bin/activate"

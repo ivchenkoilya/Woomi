@@ -179,10 +179,10 @@ async function start(){
    if(!paused||t<deadline)t+=dt
    const ease=k=>paused&&t>=deadline?0:1-exp(-k*dt)
    if(t>nextLook&&t>focus&&!point){x=(random()-.5)*1.24;y=(random()-.43)*.84;nextLook=t+2.7+random()*5}
-   if(t>blinkAt+.23)blinkAt=t+2.7+random()*5.6
+   if(t>blinkAt+.23)blinkAt=t+4+random()*3.7
    const blink=sin(PI*max(0,min(1,(t-blinkAt)/.205)))**2
    ex+=(x-ex)*ease(6.7);ey+=(y-ey)*ease(6.7)
-   yaw+=((point?drag:ex*.25+.058*sin(t*.614))-yaw)*ease(point?10:3.3)
+   yaw+=((ex*.25+.058*sin(t*.614))-yaw)*ease(point?10:3.3)
    tilt+=(ex*.078-tilt)*ease(2.4)
    const life=t-last,smooth=q=>q*q*(3-2*q)
    const gesture=smooth(max(0,min(1,life/.58,(2.25-life)/.83)))
@@ -203,17 +203,11 @@ async function start(){
    y=clamp((a.top+a.height*.36-e.clientY)/(a.height*.6))
    focus=t+1.4;nextLook=focus+.55
  }
- document.addEventListener('pointermove',e=>{if(!active||paused)return
-   if(point){drag=clamp((e.clientX-point.x)*.006+point.start)*1.04;point.moved ||=Math.abs(e.clientX-point.x)>6}
-   if(point||e.pointerType==='mouse')look(e)
- },{passive:true})
- let skip=false
- pet.onpointerdown=e=>{if(paused)return;pet.setPointerCapture(e.pointerId);skip=false;point={x:e.clientX,start:yaw,moved:false};drag=yaw;look(e)}
- pet.onpointerup=pet.onpointercancel=()=>{skip=!!point?.moved;point=null}
+ pet.onpointerdown=e=>look(e)
+ window.addEventListener('woomi-success',()=>{last=t;trick=0;deadline=t+2.4;schedule()})
  pet.onclick=e=>{
-   if(skip&&e.detail){skip=false;return}
    if(t-last<2.2&&t<deadline)return
-   trick=last<0?0:1-trick;last=t;deadline=t+2.4;x=0;y=0;nextLook=deadline;schedule()
+   trick=last<0?0:1-trick;last=t;deadline=t+2.4;nextLook=deadline;schedule()
  }
  document.addEventListener('visibilitychange',()=>{prev=0;schedule()})
  new IntersectionObserver(([entry])=>{active=entry.isIntersecting;prev=0;schedule()}).observe(pet)

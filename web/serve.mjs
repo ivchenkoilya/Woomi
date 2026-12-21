@@ -3,7 +3,7 @@ import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {resolve} from 'node:path'
-import handler from './api/checkout.js'
+import handler from './api/id.js'
 const headers=JSON.parse(await readFile(new URL('./vercel.json',import.meta.url))).headers[0].headers
 const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',
   txt:'text/plain; charset=utf-8',woff:'font/woff',webp:'image/webp',svg:'image/svg+xml',bin:'application/octet-stream'}
@@ -14,7 +14,7 @@ export function server(){
     const stop=code=>{res.writeHead(code);res.end()}
     try{
       const u=new URL(req.url,'http://127.0.0.1')
-      if(u.pathname==='/api/checkout'){
+      if(u.pathname==='/api/id'){
         if(!['GET','POST'].includes(req.method))return stop(405)
         const parts=[]
         let size=0
