@@ -81,7 +81,7 @@ try{
   assert.equal(login.profile.devices.length,2)
   assert.equal(sql("select count(*) from auth.users where email='first@example.test'"),'1')
   await web('notice',{enabled:true})
-  const p=await post('profile',{},200,fresh.access)
+  const p=(await post('profile',{},200,fresh.access)).profile
   assert.equal(p.notice,true)
   assert.equal(p.devices.length,2)
   assert.equal((await web('profile')).profile.plan,p.plan)
