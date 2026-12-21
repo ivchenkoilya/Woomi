@@ -310,12 +310,14 @@ class MainActivity : ComponentActivity() {
             )
         )
 
+    private val gate = TapGate()
     fun toggle() {
+        if (!gate.accept(SystemClock.elapsedRealtime()) || vm.confirm.isNotBlank()) return
         when {
             state.value.phase == Phase.PAUSED -> command("restart")
             state.value.phase==Phase.STOPPING -> Unit
-            state.value.phase in listOf(Phase.STARTING,Phase.WAITING) -> command("stop")
-            state.value.phase.busy() -> vm.confirm = "off"
+            state.value.phase in listOf(Phase.STARTING,Phase.WAITING,Phase.CHECKING,Phase.LOST) -> command("stop")
+            state.value.phase.busy() -> command("stop")
             else -> connect()
         }
     }

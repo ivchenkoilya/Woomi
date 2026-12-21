@@ -50,6 +50,17 @@ class Vault(private val context: Context) {
         return String(c.doFinal(b, 12, b.size - 12), Charsets.UTF_8)
     }
 
+    @Synchronized fun identity(): JSONObject? =
+        if (str("id.v1").isEmpty()) null else JSONObject(open("id.v1"))
+
+    @Synchronized fun identity(value: JSONObject?) {
+        val edit = disk.edit()
+        if (value == null) edit.remove("id.v1")
+        else edit.putString("id.v1", seal("id.v1",value.toString()))
+        check(edit.commit())
+        version.update { it+1 }
+    }
+
     fun str(k: String, d: String = "") = disk.getString(k, d) ?: d
 
     fun yes(k: String, d: Boolean = false) = disk.getBoolean(k, d)
@@ -99,7 +110,7 @@ class Vault(private val context: Context) {
             .sortedByDescending { it.added }
 
     fun selected():Profile? {
-        val id=str("selected","pool-auto")
+        val id=str("selected")
         if(BuildConfig.PERSONAL && id.startsWith("sub-") && id.substringBeforeLast('-') in set("subs"))
             return Profile(id,str("subTitle","VPN"),"",0,false)
         return if(BuildConfig.PERSONAL && (id=="pool-auto" || id=="pool-${slot()}" && slot()>0))
@@ -138,7 +149,7 @@ class Vault(private val context: Context) {
     @Synchronized fun deleteBook(id:String){
         require(id in set("subs"))
         val edit=disk.edit().remove(id).putStringSet("subs",set("subs")-id)
-        if(str("selected").startsWith("$id-"))edit.putString("selected","pool-auto").remove("subTitle").remove("subProtocol")
+        if(str("selected").startsWith("$id-"))edit.putString("selected","").remove("subTitle").remove("subProtocol")
         edit.apply()
         version.update{it+1}
     }
@@ -192,7 +203,7 @@ class Vault(private val context: Context) {
         JSONArray(str("visits", "[]")).let { a ->
             List(a.length()) {
                 val r = a.getJSONArray(it)
-                Visit(r.getLong(0), r.getLong(1), r.getLong(2), r.getLong(3))
+                Visit(r.getLong(0), r.getLong(1), r.getLong(2), r.getLong(3), r.optString(4), r.optInt(5,-1), r.optString(6))
             }
         }
 
@@ -201,7 +212,7 @@ class Vault(private val context: Context) {
         if (!yes("history", true)) return
         val arr = JSONArray()
         (listOf(v) + visits()).take(60).forEach {
-            arr.put(JSONArray(listOf(it.date, it.seconds, it.down, it.up)))
+            arr.put(JSONArray(listOf(it.date, it.seconds, it.down, it.up, it.server, it.latency, it.id)))
         }
         put("visits", arr.toString())
     }

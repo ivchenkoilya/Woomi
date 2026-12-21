@@ -87,7 +87,7 @@ struct Studio{
     glUniform3fv(path,4,pts);
     draw(cord,f,cream,6);
  }
- void render(int w,int h,float t,float yaw,float tilt,float eyeX,float eyeY,float touch,float pull,float linked,float busy,float wave,V base,float fx=2,float sidePull=0,float pet=0){
+ void render(int w,int h,float t,float yaw,float tilt,float eyeX,float eyeY,float touch,float pull,float linked,float busy,float wave,V base,float fx=2,float sidePull=0,float pet=0,float blinkNow=0,float wink=0,float bow=0,float victory=0,float error=0,float skyTime=-1){
     glViewport(0,0,w,h);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     float unit=min(w/3.38f,h/3.94f);
@@ -99,11 +99,11 @@ struct Studio{
     quality=int(fx);
     mode(obj);
     float breath=sin(t*2.7f),twist=sin(t*3.1f);
-    float snug=sat(pull*.76f+linked+busy*(.49f+.14f*twist));
+    float snug=sat(pull*.76f+linked*.18f+busy*(.51f+.096f*twist));
     Frame root=Frame{}.shift({0,jump,0}).ry(yaw).rz(-sin(yaw)*.034f+.04f*wave);
     Frame chest=root.shift({0,-1.29f,0}).scale(1,1+breath*.017f+touch*.016f,1).shift({0,1.29f,0});
     auto alignHead=[&](Frame base){return base.shift({0,.472f,.015f}).rz(tilt+.119f*wave+.029f*twist+.04f*busy-.021f+.149f*pet*eyeX)
-        .ry(.081f*eyeX+.12f*busy*twist).rx(eyeY*-.078f+.12f*snug+.184f*pet);};
+        .ry(.081f*eyeX+.12f*busy*twist).rx(eyeY*-.078f+.12f*snug+.21f*bow-.09f*touch);};
     Frame head=alignHead(chest), collar=alignHead(Frame{});
     draw(body,chest,red);
     // Folded fleece pocket with a woven tab and two rows of topstitching.
@@ -123,10 +123,11 @@ struct Studio{
     draw(sleeve,head.shift({0,-.19f,-.187f}).scale(.969f,.734f,.668f),red);
     draw(face,head.shift({0,-.013f,.04f}).scale(.906f,.767f,.705f),fur,2);
     draw(hood,head,red,1,snug);
-    float blink=max(.929f*pet,sat(1.f-abs(remainder(t+1.8f,4.12f))*10.f));
+    float blinking=max(pet,blinkNow);
     for(float side:{-1.f,1.f}){
+      float blink=max(blinking,side>0?wink:0.f);
       Frame eye=head.shift({side*(.244f-.093f*snug),-.044f-.042f*snug,.76f})
-        .ry(side*.163f).scale(1-.372f*snug,(1-.452f*snug)*(1-.946f*blink),1-.251f*snug);
+        .rz(side*(-.235f*error+.116f*victory)).ry(side*.163f).scale(1-.372f*snug,(1-.452f*snug-.25f*victory+.07f*touch)*(1-.946f*blink),1-.251f*snug);
       draw(orb,eye.shift({0,0,-.051f}).scale(.228f,.255f,.16f),{.054f,.032f,.037f},0);
       draw(orb,eye.scale(.21f,.239f,.183f),{1,.932f,.815f},0);
       Frame iris=eye.ry(eyeX*.36f-side*.296f).rx(-.08f-eyeY*.38f).shift({0,0,.165f});
@@ -172,13 +173,19 @@ struct Studio{
         draw(mitten,fist.shift({side*(.039f+abs(y)*.20f),y-.023f,.108f}).rz(side*.065f)
             .scale(.085f,.052f,.054f),fur,2);
       }
+      if(side>0 && victory>.05f){
+          for(float digit:{-1.f,1.f})
+              draw(mitten,chest.shift(paw).shift({digit*.082f,.163f*victory,.05f})
+                  .rz(-digit*.33f).scale(.048f,.166f*victory,.062f),fur,2);
+      }
       Frame knot=chest.shift(end).rz(.126f*twist+side*.097f);
       bead(knot,{0,-.014f,0},{.057f,.055f,.057f},cream,0);
       for(float angle:{-.32f,.32f})draw(ring,knot.rz(angle).rx(pi*.5f).scale(.054f,.054f,.085f),cream,0);
       draw(tassel,knot.shift({0,-.105f,0}).scale(.061f,.063f,.064f),cream,0);
     }
     mode(bg);glBindVertexArray(0);
-    glUniform1f(glGetUniformLocation(bg,"clockTime"),t);glUniform1f(glGetUniformLocation(bg,"fx"),fx);
+    glUniform3f(glGetUniformLocation(bg,"emotion"),busy,error,victory);
+    glUniform1f(glGetUniformLocation(bg,"clockTime"),skyTime<0?t:skyTime);glUniform1f(glGetUniformLocation(bg,"fx"),fx);
     glUniform3f(glGetUniformLocation(bg,"base"),base.x,base.y,base.z);
     glUniform1f(glGetUniformLocation(bg,"jump"),touch);glDrawArrays(GL_TRIANGLES,0,3);
  }
@@ -190,7 +197,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_io_woomi_vpn_Theatre_initScene(JNIEnv*,j
 }
 extern "C" JNIEXPORT void JNICALL Java_io_woomi_vpn_Theatre_destroyScene(JNIEnv*,jobject,jlong id){ delete reinterpret_cast<Studio*>(id); }
 extern "C" JNIEXPORT void JNICALL Java_io_woomi_vpn_Theatre_frame(JNIEnv* env,jobject,jlong id,jint w,jint h,jfloatArray args){
- float a[16];env->GetFloatArrayRegion(args,0,16,a);
- reinterpret_cast<Studio*>(id)->render(w,h,a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7],a[8],a[9],{a[10],a[11],a[12]},a[13],a[14],a[15]);
+ float a[22];env->GetFloatArrayRegion(args,0,22,a);
+ reinterpret_cast<Studio*>(id)->render(w,h,a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7],a[8],a[9],{a[10],a[11],a[12]},a[13],a[14],a[15],a[16],a[17],a[18],a[19],a[20],a[21]);
 }
 #endif

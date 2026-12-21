@@ -13,3 +13,7 @@ local.properties
 *.pem
 *.log
 **/jniLibs/
+
+supabase/.temp/
+web/screens/
+!.env.example

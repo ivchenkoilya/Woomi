@@ -142,6 +142,7 @@ uniform vec3 base;
 uniform float mood;
 uniform float jump;
 uniform float clockTime;
+uniform vec3 emotion;
 uniform float fx;
 float noise21(vec2 a){vec3 z=fract(a.xyx*vec3(.1031,.11369,.13787));z+=dot(z,z.yzx+19.19);return fract((z.x+z.y)*z.z);}
 vec3 flecks(vec2 p,float scale,float t,vec3 c,float dark){
@@ -174,20 +175,24 @@ void main(){
  float d=length(p-vec2(.0,.08));
  float mask=smoothstep(.0,.17,min(uv.y,1.-uv.y));
  vec3 halo=mix(vec3(1.,.68,.54),vec3(.28,.155,.49),dark);
- halo=mix(halo,mix(vec3(.58,.65,1.),vec3(.31,.23,.69),dark),mood);
+ halo=mix(halo,mix(vec3(.58,.65,1.),vec3(.082,.46,.446),dark),mood);
+ halo=mix(halo,vec3(.43,.108,.194),emotion.y*.72);
  vec3 c=mix(base,halo,exp(-.51*d*d)*1.23);
  vec3 stroke=mix(vec3(1.,.99,.9),vec3(1.,.71,.56),dark);
- stroke=mix(stroke,vec3(.75,.77,1.),mood*.84);
+ stroke=mix(stroke,vec3(.34,1.,.84),mood);
+ float energy=clamp(mood+emotion.x*(.69+.17*cos(clockTime*5.)),0.,1.);
  float r=length((p-vec2(0.,.16))*vec2(1.,.93));
  float edge=abs(r-1.42);
- c+=stroke*.084*exp(-edge*6.);
- c=mix(c,stroke,(.22+.16*dark)*exp(-edge*205.));
+ c+=stroke*(.043+.33*energy)*exp(-edge*8.);
+ c+=stroke*energy*(.46*exp(-edge*154.)+.09*exp(-abs(r-1.51-.03*sin(clockTime*2.))*44.));
+ if(emotion.z>.01)c+=emotion.z*flecks(p,4.2,clockTime*1.2,vec3(.62,1.,.86),dark)*2.;
+ c=mix(c,stroke,(.06+.07*dark)*exp(-edge*205.));
  c+=stroke*.096*exp(-abs(r-1.55)*185.);
  if(mood>.01){
     vec2 h=p-vec2(0.,.16);
-    float travel=clockTime*1.72;
+    float travel=clockTime*1.04;
     float spark=length(h-vec2(cos(travel)*1.42,sin(travel)*1.52));
-    c+=mood*vec3(.74,.67,1.)*(exp(-spark*12.)+exp(-spark*46.));
+    c+=mood*vec3(.42,1.,.83)*(exp(-spark*12.)+exp(-spark*46.));
  }
  vec2 q=vec2(p.x,(p.y+1.505)*6.8);
  float ring=length(q);

@@ -41,51 +41,6 @@ fun Context.ssid(): String =
         ?.trim('"')
         ?.takeUnless { it == "<unknown ssid>" } ?: ""
 
-data class Proof(val ip: String, val ms: Int)
-
-private fun verify(network: Network, lookup: Boolean): Proof? {
-    val urls =
-        if (lookup)
-            listOf("https://api.ipify.org", "https://connectivitycheck.gstatic.com/generate_204")
-        else
-            listOf(
-                "https://connectivitycheck.gstatic.com/generate_204",
-                "https://cp.cloudflare.com/generate_204",
-            )
-    for (url in urls) {
-        val result =
-            runCatching {
-                    val t = SystemClock.elapsedRealtime()
-                    val conn =
-                        network.openConnection(URL(url), java.net.Proxy.NO_PROXY)
-                            as HttpsURLConnection
-                    try {
-                        conn.connectTimeout = 4000
-                        conn.readTimeout = 4000
-                        conn.instanceFollowRedirects = false
-                        conn.useCaches = false
-                        val ip =
-                            if (url.contains("ipify")) {
-                                check(conn.responseCode == 200)
-                                conn.inputStream
-                                    .bufferedReader()
-                                    .use { it.readText().trim() }
-                                    .also { check(android.net.InetAddresses.isNumericAddress(it)) }
-                            } else {
-                                check(conn.responseCode == 204)
-                                ""
-                            }
-                        Proof(ip, (SystemClock.elapsedRealtime() - t).toInt())
-                    } finally {
-                        conn.disconnect()
-                    }
-                }
-                .getOrNull()
-        if (result != null) return result
-    }
-    return null
-}
-
 class Control : VpnService() {
     private val worker = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + worker)
@@ -93,6 +48,7 @@ class Control : VpnService() {
     private val engine by backend
     private var running: Job? = null
     private var proof: Deferred<Proof?>? = null
+    private var window = ProbeWindow(0,0,0)
     private var lastPhase = Phase.OFF
     private var began = 0L
     private var hadPeer = false
@@ -136,7 +92,7 @@ class Control : VpnService() {
     override fun onRevoke() { scope.launch { finish("revoked") } }
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
-        val op = i?.action ?: "on"
+        val op = i?.action?.takeUnless { it == SERVICE_INTERFACE } ?: "on"
         if (op != "stop" && op != "pause") {
             try {
                 startForeground(17, note(Live(Phase.STARTING)))
@@ -248,6 +204,7 @@ class Control : VpnService() {
         }
 
     private fun eligible(): Boolean {
+        if (physical().isEmpty()) return false
         val wifi =
             physical().any {
                 cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ==
@@ -289,6 +246,7 @@ class Control : VpnService() {
         var last = now
         var next = 0L
         var good = 0L
+        val dns = conf.`interface`.dnsServers.toSet()
         var path = physical().toSet()
         var net: Network? = null
         samples.value = emptyList()
@@ -319,7 +277,7 @@ class Control : VpnService() {
                     ?: 0L
             val rx = stats.totalRx()
             val tx = stats.totalTx()
-            if (hs > 0 && rx > 0 && !hadPeer) {
+            if (p.partial && hs > 0 && rx > 0 && tx > 0 && !hadPeer) {
                 hadPeer = true
                 began = tick
             }
@@ -327,19 +285,23 @@ class Control : VpnService() {
             if (check != null && check.isCompleted) {
                 val result = check.await()
                 proof = null
-                if (result != null && hs > 0 && rx > 0) {
+                if (result != null && current != null &&
+                    window.accepts(rx,tx,tick,cm.routeOk(current,dns)) &&
+                    verified(hs,System.currentTimeMillis(),rx,true,true)) {
+                    if (!hadPeer) { hadPeer=true; began=tick }
                     good = tick
                     s = s.copy(ip = result.ip.ifEmpty { s.ip }, time = result.ms)
                     if (v.yes("history", true)) v.put("rtt" + p.id, result.ms)
                     next = tick + 30000
                 } else {
                     good = 0
+                    s=s.copy(ip="",time=null)
                     next = tick + 4000
                 }
             }
             if (current != null && !p.partial && proof == null && tick >= next) {
-                val lookup = s.ip.isEmpty() && v.yes("ip")
-                proof = scope.async(Dispatchers.IO) { verify(current, lookup) }
+                window = ProbeWindow(rx,tx,tick)
+                proof = scope.async(Dispatchers.IO) { cm.verify(current,dns) }
             }
             val phase =
                 when {
@@ -347,17 +309,17 @@ class Control : VpnService() {
                         hs,
                         System.currentTimeMillis(),
                         rx,
-                        current != null,
+                        current != null && cm.routeOk(current,dns),
                         good > 0 && tick - good < 48000,
                     ) -> Phase.ONLINE
                     p.partial &&
                         hs > 0 &&
                         current != null &&
                         System.currentTimeMillis() - hs in 0..180000 -> Phase.LIMITED
-                    tick - now < 18000 -> Phase.CHECKING
+                    !hadPeer && tick - now < 26000 -> Phase.CHECKING
                     else -> Phase.LOST
                 }
-            if (phase == Phase.LOST && !v.yes("retry", true)) {
+            if (phase == Phase.LOST && (!v.yes("retry", true) || !hadPeer && tick-now>65000)) {
                 finish("timeout")
                 return
             }
@@ -369,7 +331,7 @@ class Control : VpnService() {
                     hs = hs,
                     down = speed(rx - s.rx, tick - last),
                     up = speed(tx - s.tx, tick - last),
-                    since = if (hadPeer) began else now,
+                    since = if (hadPeer) began else 0L,
                     locked = engine.isLockdownEnabled,
                     always = engine.isAlwaysOn,
                 )
@@ -419,7 +381,10 @@ class Control : VpnService() {
         currentCoroutineContext().ensureActive()
         val fd=publicTun()
         sharedFd=fd
-        for(node in attempts) {
+        val dns = setOf(android.net.InetAddresses.parseNumericAddress("10.116.0.1"))
+        val sequence = if(vault.yes("retry",true)) attempts + attempts + attempts else attempts.take(1)
+        for((indexInSequence,node) in sequence.withIndex()) {
+            if(indexInSequence>0) delay(1250L*minOf(indexInSequence,5))
             currentCoroutineContext().ensureActive()
             check(Relay.start(fd.fd,node.args())==0)
             val index=nodes.indexOf(node)+1
@@ -430,38 +395,45 @@ class Control : VpnService() {
             var next=0L
             var confirmed=false
             var failures=0
+            var vpn: Network? = null
             var path=physical().toSet()
             while(currentCoroutineContext().isActive){
+                if(physical().isEmpty() && vault.yes("retry",true)) {
+                    proof?.cancel(); proof=null; confirmed=false; next=0L
+                    publish(s.copy(phase=Phase.LOST,ip="",time=null,down=0,up=0))
+                    delay(2000); continue
+                }
                 if(!eligible() && !isAlwaysOn && !isLockdownEnabled) return finish("network")
                 val now=SystemClock.elapsedRealtime()
                 val current=physical().toSet()
-                if(path!=current){
+                val net=vpnNetwork()
+                if(path!=current || net!=vpn){
+                    vpn=net
                     path=current
                     proof?.cancel();proof=null;next=0L;confirmed=false
                     s=s.copy(time=null,ip="")
                 }
-                val net=vpnNetwork()
                 val result=proof
                 if(result!=null && result.isCompleted){
                     val test=result.await()
                     proof=null
-                    confirmed=test!=null && net!=null && Relay.bytes(true)>0
+                    confirmed=test!=null && net!=null && window.accepts(Relay.bytes(true),Relay.bytes(false),now,cm.routeOk(net,dns))
                     if(confirmed && test!=null){
                         s=s.copy(ip=test.ip.ifEmpty{s.ip},time=test.ms)
                         if(!hadPeer){hadPeer=true;began=now}
                         failures=0;next=now+30000
-                    }else{failures++;next=now+1000}
+                    }else{s=s.copy(ip="",time=null);failures++;next=now+1000}
                 }
-                if(net==null) confirmed=false
+                if(net==null || !cm.routeOk(net,dns) || now-next>18000L) confirmed=false
                 if(now>=next && proof==null){
                     if(net!=null) {
-                        val lookup=vault.yes("ip") && s.ip.isBlank()
-                        proof=scope.async(Dispatchers.IO){ withTimeoutOrNull(10500){ verify(net,lookup) } }
+                        window=ProbeWindow(Relay.bytes(true),Relay.bytes(false),now)
+                        proof=scope.async(Dispatchers.IO){ cm.verify(net,dns) }
                     } else { failures++;next=now+2000 }
                 }
                 val rx=totalRx+Relay.bytes(true)
                 val tx=totalTx+Relay.bytes(false)
-                s=s.copy(phase=when{confirmed->Phase.ONLINE;failures>0->Phase.LOST;else->Phase.CHECKING},
+                s=s.copy(phase=when{confirmed->Phase.ONLINE;failures>0 || hadPeer->Phase.LOST;else->Phase.CHECKING},
                     since=if(hadPeer)began else 0L,rx=rx,tx=tx,
                     down=speed(rx-s.rx,now-last),up=speed(tx-s.tx,now-last))
                 samples.value=(samples.value+(s.down to s.up)).takeLast(60)
@@ -491,6 +463,7 @@ class Control : VpnService() {
                     (SystemClock.elapsedRealtime() - began) / 1000,
                     s.rx,
                     s.tx,
+                    vault.selected()?.title(vault).orEmpty(),s.time ?: -1,s.id,
                 )
             )
         hadPeer = false
@@ -501,6 +474,7 @@ class Control : VpnService() {
             Relay.bind(null)
             bound=false
         }
+        samples.value=emptyList()
         if (!backend.isInitialized()) return
         expected = true
         try {

@@ -7,6 +7,11 @@ import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,7 +40,7 @@ import androidx.lifecycle.compose.*
 import kotlinx.coroutines.delay
 
 val Heavy = FontFamily(Font(R.font.nunito, FontWeight.Black))
-val Orange = Color(0xFFFF602B)
+val Orange = Color(0xFFFF783D)
 val Ink = Color(0xFF171411)
 val Paper = Color(0xFFFFF6ED)
 val LocalModel = staticCompositionLocalOf<Model> { error("Model") }
@@ -210,19 +215,19 @@ fun Screens(a: MainActivity, m: Model) {
     val v = m.v
     val change by v.version.collectAsStateWithLifecycle()
     val s by state.collectAsStateWithLifecycle()
-    val theme = v.num("theme")
+    val theme = v.num("theme",2)
     val dark = theme == 2 || theme == 3 || (theme == 0 && isSystemInDarkTheme())
-    val bg = if (theme == 3) Color.Black else if (dark) Color(0xFF0B0816) else Color(0xFFFFF1E9)
-    val color = if (dark) Paper else Ink
+    val bg = if (theme == 3) Color.Black else if (dark) Color(0xFF0D0B16) else Color(0xFFFFF1E9)
+    val color = if (dark) Color(0xFFF8F5FF) else Ink
     val colors =
         if (dark)
             darkColorScheme(
                 background = bg,
-                surface = Color(0xFF1F1934),
+                surface = Color(0xFF181425),
                 onBackground = color,
                 onSurface = color,
-                primary = Color(0xFFFF9966),
-                onPrimary = Ink,
+                primary = Color(0xFFFF995D),
+                onPrimary = Ink, secondary=Color(0xFF9874F5),error=Color(0xFFF06575),surfaceVariant=Color(0xFF272238),
             )
         else
             lightColorScheme(
@@ -252,7 +257,7 @@ fun Screens(a: MainActivity, m: Model) {
             isAppearanceLightNavigationBars = !dark
         }
         if (
-            m.page==Page.ADD || v.yes("lock") || v.yes("blockShots")
+            m.page==Page.ADD || m.page==Page.PROFILE || v.yes("lock") || v.yes("blockShots")
         )
             a.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else a.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -299,14 +304,14 @@ fun Confirm(s: Live) {
     val text =
         when (what) {
             "consent" -> if (v.selected()?.imported==true)
-                t("Выбранные приложения будут использовать сервер твоего провайдера. Проверка соединения и DNS используют Google и Cloudflare. Внешний IP через ipify запрашивается по желанию. Публичные узлы не используются.",
-                  "Selected apps use your subscription provider. Checks and DNS use Google and Cloudflare. Optional IP checks use ipify. Public relays are excluded.")
+                t("Выбранные приложения будут использовать сервер твоего провайдера. Проверка соединения и DNS используют Google и Cloudflare. Проверяем адрес выхода через ipify. Публичные узлы не используются.",
+                  "Selected apps use your subscription provider. Checks and DNS use Google and Cloudflare. Exit checks use ipify. Public relays are excluded.")
                 else if (v.selected()?.shared == true)
-                t("WOOMI получит адреса из открытых списков GitHub и Shadowmere. Через выбранный узел пойдёт трафик приложений. Владелец узла может записывать твой IP и видеть незашифрованные данные. Используй только для тестов. DNS и проверка связи через Cloudflare и Google. Внешний IP через ipify по желанию.",
-                  "WOOMI gets public relays from GitHub and Shadowmere. Operators may log your IP and see unencrypted app traffic. Use for testing only. DNS and connectivity checks use Cloudflare and Google. IP checks via ipify are optional.")
+                t("WOOMI получит адреса из открытых списков GitHub и Shadowmere. Через выбранный узел пойдёт трафик приложений. Владелец узла может записывать твой IP и видеть незашифрованные данные. Используй только для тестов. DNS и проверка связи через Cloudflare и Google. Проверяем адрес выхода через ipify.",
+                  "WOOMI gets public relays from GitHub and Shadowmere. Operators may log your IP and see unencrypted app traffic. Use for testing only. DNS and connectivity checks use Cloudflare and Google. Exit checks use ipify.")
                 else t(
-                    "WOOMI направит выбранный трафик через твой сервер WireGuard. В режиме «Все» это весь интернет-трафик, кроме явных исключений. Для проверки через VPN отправляем HTTPS-запросы Google или Cloudflare. Проверку IP через ipify можно включить отдельно. VPNBook сохраняет исходный IP и время подключения до недели. Не используй тестовые узлы для конфиденциальных данных.",
-                    "WOOMI routes selected traffic through your WireGuard provider. All mode routes internet traffic except explicit exclusions. Checks use Google or Cloudflare HTTPS over the VPN. Optional IP checks use ipify. VPNBook retains your IP and connection time for up to a week. Avoid sensitive data on test nodes.",
+                    "WOOMI направит выбранный трафик через твой сервер WireGuard. В режиме «Все» это весь интернет-трафик, кроме явных исключений. Для проверки через VPN отправляем HTTPS-запросы Google или Cloudflare. Адрес выхода проверяем через ipify. VPNBook сохраняет исходный IP и время подключения до недели. Не используй тестовые узлы для конфиденциальных данных.",
+                    "WOOMI routes selected traffic through your WireGuard provider. All mode routes internet traffic except explicit exclusions. Checks use Google or Cloudflare HTTPS over the VPN. Exit checks use ipify. VPNBook retains your IP and connection time for up to a week. Avoid sensitive data on test nodes.",
                 )
             "wipe" ->
                 t(
@@ -377,7 +382,7 @@ fun Home(s: Live, rev: Int) {
     val on = s.phase==Phase.ONLINE
     val waiting = s.phase in listOf(Phase.STARTING,Phase.CHECKING,Phase.LOST,Phase.WAITING)
     val star = if(fg==Ink) Color(0xFF7646C2) else Color(0xFFBFABFF)
-    val tint = when { on->star; s.phase==Phase.FAILED->Color(0xFFEC593A);else-> accent }
+    val tint = when { on->if(fg==Ink) Color(0xFF037966) else Color(0xFF65DFC0); s.phase==Phase.FAILED->MaterialTheme.colorScheme.error;else->accent }
     val shape=rounded(26)
     val cap=LocalView.current
     val sounds=LocalSounds.current
@@ -395,7 +400,8 @@ fun Home(s: Live, rev: Int) {
             else -> t("Проверяю узлы","Testing relays")+"  ·  "+s.reason
         }
         Phase.STOPPING -> t("Закрываю туннель","Closing tunnel")
-        Phase.OFF -> t("Поверни Вуми или потяни за шнурки","Spin Woomi or tug the drawstrings")
+        Phase.OFF -> if(p==null)t("Добавь свой профиль или выбери сервер","Import your profile or choose a server")
+            else t("Нажми кнопку или проведи вправо","Tap the button or slide right")
         Phase.PAUSED -> elapsed(((s.resumeAt-tick)/1000).coerceIn(0,3600))
         Phase.FAILED -> when(s.reason){
             "permission","revoked"->t("Проверь разрешение VPN в Android","Check Android VPN permission")
@@ -418,7 +424,7 @@ fun Home(s: Live, rev: Int) {
             Row(Modifier.fillMaxWidth().padding(20.dp,if(compact)4.dp else 10.dp),verticalAlignment=Alignment.CenterVertically){
                 Logo()
                 Spacer(Modifier.width(6.dp))
-                Text("VPN",color=accent,fontSize=10.sp,fontWeight=FontWeight.Bold,
+                Text("ALIVE",color=accent,fontSize=10.sp,fontWeight=FontWeight.Bold,
                     modifier=Modifier.background(accent.copy(.11f),rounded(7)).padding(6.dp,3.dp))
                 Spacer(Modifier.weight(1f))
                 CircleIcon(Icons.Rounded.PersonOutline,t("Профиль","Profile")){m.show(Page.PROFILE)}
@@ -426,11 +432,14 @@ fun Home(s: Live, rev: Int) {
                 CircleIcon(Icons.Rounded.Tune,t("Настройки","Settings")){m.show(Page.SETTINGS)}
             }
             Spacer(Modifier.height(if(compact)0.dp else 10.dp))
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+            Row(Modifier.clip(CircleShape).background(tint.copy(.085f)).border(1.dp,tint.copy(.21f),CircleShape)
+                .clickable(enabled=on){totals=!totals}.padding(horizontal=18.dp,vertical=9.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                 if(waiting) CircularProgressIndicator(Modifier.size(18.dp),color=tint,strokeWidth=2.dp)
                 else Icon(if(on)Icons.Rounded.VerifiedUser else Icons.Rounded.LockOpen,null,tint=tint,modifier=Modifier.size(21.dp))
                 Text(s.phase.label(v.ru),fontFamily=Heavy,color=fg,fontWeight=FontWeight.Black,
-                    fontSize=if(compact)23.sp else 29.sp,letterSpacing=(-.85).sp,lineHeight=34.sp)
+                    fontSize=if(compact)17.sp else 20.sp,letterSpacing=(-.35).sp,lineHeight=25.sp)
+                if(on) Icon(if(totals)Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,t("Подробности","Details"),tint=tint)
             }
             // Keep the 3D surface dimensions unchanged through STARTING, ONLINE, LOST and OFF.
             Column(Modifier.fillMaxWidth().height(if(LocalDensity.current.fontScale>1.17f)62.dp else 48.dp),
@@ -439,7 +448,15 @@ fun Home(s: Live, rev: Int) {
                     modifier=Modifier.clip(CircleShape).clickable(enabled=on,onClickLabel=t("Скорость или трафик","Speed or totals")){totals=!totals}.padding(12.dp,3.dp))
                 if(on)Throughput(star)
             }
-            Pet(s,Modifier.fillMaxWidth().weight(1f),{m.show(Page.DATA)}){a.toggle()}
+            Pet(s,Modifier.fillMaxWidth().weight(1f))
+            AnimatedVisibility(on && totals) {
+                Column(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=6.dp)
+                    .clip(rounded(22)).background(tint.copy(.09f)).clickable{m.show(Page.DATA)}.padding(14.dp)){
+                    Text(t("Маршрут и DNS проверены","Route and DNS checked")+"  ·  HTTPS "+(s.time ?: "—")+" ms",color=tint,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                    Text(s.protocol+"   ↓ "+bytes(s.down)+"/s   ↑ "+bytes(s.up)+"/s",color=fg,fontSize=13.sp)
+                    Info(if(v.num("mode")==0)t("Полный туннель","Full tunnel") else t("Проверен маршрут WOOMI в правилах приложений","Checked WOOMI's route in the VPN app list"))
+                }
+            }
             Column(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalAlignment=Alignment.CenterHorizontally){
                 Row(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(star.copy(.13f),panel,star.copy(.075f)))).border(1.dp,star.copy(.23f),shape)
                     .clickable{m.show(Page.NODES)}.padding(14.dp,if(compact)9.dp else 13.dp),
@@ -453,7 +470,8 @@ fun Home(s: Live, rev: Int) {
                         Text(when{
                             p?.imported==true->v.str("subProtocol")+"  ·  "+t("Моя подписка","My subscription")
                             s.relay.isNotBlank()->s.relay+"  ·  "+s.protocol
-                            p?.shared==true->t("Бесплатно  ·  Мои подписки","Free  ·  My subscriptions")
+                            p==null->t("Импорт ключа или файла WireGuard","Import a key or WireGuard file")
+                            p.shared->t("Публичная сеть  ·  Только тест","Public network  ·  Test only")
                             else->"WireGuard"
                         },fontSize=12.sp,lineHeight=17.sp,color=soft,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
@@ -464,7 +482,7 @@ fun Home(s: Live, rev: Int) {
                 PulseSwitch(when {
                     s.phase==Phase.PAUSED ->t("Продолжить","Resume")
                     s.phase==Phase.STOPPING ->t("Отключение","Stopping")
-                    waiting -> t("Остановить","Stop")
+                    waiting -> t("Подключение","Connecting")
                     active ->t("Отключить","Disconnect")
                     s.phase==Phase.FAILED -> t("Повторить","Try again")
                     else -> t("Подключить","Connect")
@@ -511,13 +529,19 @@ private fun Throughput(color:Color) {
 // One tap even when the thumb is moving. The thumb crosses the stitch line
 // only after the tunnel has actually passed the internet check.
 @Composable
-private fun PulseSwitch(label:String,on:Boolean,waiting:Boolean,compact:Boolean,enabled:Boolean,click:()->Unit){
+internal fun PulseSwitch(label:String,on:Boolean,waiting:Boolean,compact:Boolean,enabled:Boolean,click:()->Unit){
     val interaction=remember{MutableInteractionSource()}
     val pressed by interaction.collectIsPressedAsState()
     val scale=animateFloatAsState(if(pressed).961f else 1f,tween(120),label="press")
-    val travel=animateFloatAsState(if(on)1f else 0f,tween(460),label="slide")
-    val start by animateColorAsState(if(on)Color(0xFFB5A3FF) else Color(0xFFFFB36D),label="top")
-    val end by animateColorAsState(if(on)Color(0xFF8DAAFF) else Color(0xFFFF582E),label="base")
+    val origin=if(on)1f else 0f
+    var drag by remember(on,waiting,enabled){mutableStateOf<Float?>(null)}
+    val target=if(waiting).12f else origin
+    val slide by animateFloatAsState(drag ?: target,spring(dampingRatio=.84f,stiffness=470f),label="slide")
+    val travel=drag ?: slide
+    val currentClick by rememberUpdatedState(click)
+    val description = if(waiting)t("Отменить подключение","Cancel connection") else label
+    val start by animateColorAsState(if(on)Color(0xFFA2F3DE) else Color(0xFFFFB77D),label="top")
+    val end by animateColorAsState(if(on)Color(0xFF47C9AF) else Color(0xFFFF783D),label="base")
     val height=if(compact)57.dp else 67.dp
     val thumb=height-16.dp
     Box(Modifier.fillMaxWidth().height(height)
@@ -525,25 +549,44 @@ private fun PulseSwitch(label:String,on:Boolean,waiting:Boolean,compact:Boolean,
         .shadow(14.dp,CircleShape,ambientColor=end,spotColor=end).clip(CircleShape)
         .background(Brush.linearGradient(listOf(start,lerp(start,end,.59f),end)))
         .border(1.dp,Color.White.copy(.46f),CircleShape)
-        .clickable(interactionSource=interaction,indication=null,enabled=enabled,role=Role.Button,onClick=click),
+        .semantics { stateDescription=description }
+        .pointerInput(on,waiting,enabled) {
+            if(enabled && !waiting) {
+                val range=(size.width-height.toPx()).coerceAtLeast(1f)
+                try {
+                    detectHorizontalDragGestures(
+                        onDragStart={drag=origin}, onDragCancel={drag=null},
+                        onDragEnd={
+                            val accepted=commitSwipe(on,drag ?: origin)
+                            drag=null
+                            if(accepted)currentClick()
+                        }
+                    ){event,dx->
+                        event.consume()
+                        drag=((drag ?: origin)+dx/range).coerceIn(0f,1f)
+                    }
+                } finally {drag=null}
+            }
+        }
+        .clickable(interactionSource=interaction,indication=null,enabled=enabled,role=Role.Button,onClickLabel=description,onClick=click),
         contentAlignment=Alignment.Center){
         Canvas(Modifier.fillMaxSize().padding(5.dp)){
             val h=size.height
             drawRoundRect(Color.White.copy(.46f),cornerRadius=CornerRadius(h/2,h/2),style=Stroke(.9.dp.toPx()))
-            val glowX=h*.5f+(size.width-h)*travel.value
+            val glowX=h*.5f+(size.width-h)*travel
             drawCircle(Color.White.copy(.12f),h*1.12f,Offset(glowX,center.y))
             drawCircle(Color.White.copy(.18f),h*.70f,Offset(glowX,center.y))
             for(i in 0..2)for(dir in listOf(1f,-1f)){
                 val x=(if(dir>0)size.width else 0f)-dir*(17+8*i).dp.toPx()
                 val r=4.dp.toPx()
-                val c=Ink.copy((.53f-i*.145f)*(if(dir>0)1-travel.value else travel.value))
+                val c=Ink.copy((.53f-i*.145f)*(if(dir>0)1-travel else travel))
                 for(sign in listOf(1f,-1f))
                     drawLine(c,Offset(x-dir*r,center.y+r*sign),Offset(x,center.y),2.dp.toPx(),StrokeCap.Round)
             }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=8.dp)){
             val width=maxWidth-thumb
-            Box(Modifier.offset{IntOffset((width.toPx()*travel.value).toInt(),0)}.size(thumb)
+            Box(Modifier.offset{IntOffset((width.toPx()*travel).toInt(),0)}.size(thumb)
                 .shadow(4.dp,CircleShape).background(Paper,CircleShape)
                 .border(1.dp,Color.White,CircleShape),contentAlignment=Alignment.Center){
                 if(waiting)CircularProgressIndicator(Modifier.size(33.dp),color=Ink.copy(.54f),strokeWidth=1.5.dp)
@@ -551,7 +594,7 @@ private fun PulseSwitch(label:String,on:Boolean,waiting:Boolean,compact:Boolean,
                     null,Modifier.size(if(waiting)19.dp else 26.dp),tint=Ink)
             }
         }
-        Text(label,Modifier.padding(horizontal=thumb+10.dp),color=Ink,fontFamily=Heavy,
+        Text(label,Modifier.alpha(if(drag!=null).24f else 1f).padding(start=if(waiting)thumb+33.dp else thumb+8.dp,end=if(waiting)32.dp else thumb+8.dp),color=Ink,fontFamily=Heavy,
             fontWeight=FontWeight.Black,fontSize=if(compact)18.sp else 20.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }

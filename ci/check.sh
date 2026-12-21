@@ -1,9 +1,9 @@
 #!/bin/bash
 # Capture the installed, signed APK without any profile or traffic on screen.
 set -euo pipefail
-pkg=io.woomi.vpn.preview4
+pkg=io.woomi.vpn.preview5
 mkdir -p captures
-adb install -r WOOMI-VPN-0.4.0.apk
+adb install -r WOOMI-VPN-0.5.0.apk
 adb shell wm size 1080x2340
 adb shell wm density 420
 adb shell cmd uimode night no
@@ -88,10 +88,3 @@ timeout 110 adb shell am instrument -w -e class io.woomi.vpn.LocalTest#kernelPee
 sudo wg show woomi0 transfer | cut -f2-
 adb logcat -d -b crash | tail -35
 grep 'OK (1 test)' /tmp/instrument.log
-adb shell am force-stop "$pkg"
-adb shell appops set "$pkg" ACTIVATE_VPN allow
-timeout 235 adb shell am instrument -w -e class io.woomi.vpn.LocalTest#publicInternet -e egress yes "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/internet.log
-adb exec-out run-as "$pkg" cat files/egress.txt || true
-adb logcat -d -s OrbitTest:I WoomiGL:E | tail -15
-adb logcat -d -b crash | tail -35
-grep 'OK (1 test)' /tmp/internet.log

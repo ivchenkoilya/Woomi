@@ -1,8 +1,8 @@
 <resources>
 <style name="Theme.Woomi" parent="android:style/Theme.Material.Light.NoActionBar">
     <item name="android:fontFamily">sans</item>
-    <item name="android:windowBackground">#FFD0B5</item>
-    <item name="android:windowLightStatusBar">true</item>
-    <item name="android:colorAccent">#B4370B</item>
+    <item name="android:windowBackground">#0D0B16</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:colorAccent">#FF783D</item>
 </style>
 </resources>

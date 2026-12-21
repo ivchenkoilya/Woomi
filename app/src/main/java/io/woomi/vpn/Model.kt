@@ -62,7 +62,7 @@ data class Profile(
         get() = demos.find { it.host.equals(host, true) }
 }
 
-data class Visit(val date: Long, val seconds: Long, val down: Long, val up: Long)
+data class Visit(val date: Long, val seconds: Long, val down: Long, val up: Long, val server: String = "", val latency: Int = -1, val id: String = "")
 
 fun Phase.busy() = this !in listOf(Phase.OFF, Phase.FAILED)
 
@@ -73,7 +73,7 @@ fun Phase.label(ru: Boolean): String {
             Phase.STARTING -> "Подключение|Connecting"
             Phase.CHECKING -> "Проверка VPN|Checking VPN"
             Phase.ONLINE -> "VPN подключён|VPN on"
-            Phase.LOST -> "Нет связи|Offline"
+            Phase.LOST -> "Восстанавливаем связь|Reconnecting"
             Phase.FAILED -> "Ошибка VPN|VPN error"
             Phase.PAUSED -> "VPN на паузе|Paused"
             Phase.LIMITED -> "Связь с узлом|Peer reached"
@@ -117,4 +117,22 @@ fun bytes(n: Long): String {
         a,
         listOf("B", "KB", "MB", "GB", "TB")[i],
     )
+}
+
+// A previous successful connection, a stale handshake or a counter reset cannot satisfy a new probe.
+data class ProbeWindow(val rx: Long, val tx: Long, val start: Long) {
+    fun accepts(received: Long, sent: Long, now: Long, validPath: Boolean) =
+        validPath && received > rx && sent > tx && now - start in 0..26000L
+}
+
+fun commitSwipe(on: Boolean, fraction: Float) =
+    if (on) fraction <= .40f else fraction >= .60f
+
+class TapGate {
+    private var last = -1000L
+    fun accept(now: Long): Boolean {
+        if (now - last < 500) return false
+        last = now
+        return true
+    }
 }
