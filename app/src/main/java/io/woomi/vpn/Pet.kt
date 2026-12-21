@@ -51,7 +51,7 @@ val LocalSounds = staticCompositionLocalOf<Feedback> { error("No sound context")
 // Only the GL thread touches native scene state. Gesture targets are sampled at frame boundaries.
 class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEventListener {
     companion object { init { System.loadLibrary("stage") } }
-    private external fun initScene(): Long
+    private external fun initScene(manager:android.content.res.AssetManager?): Long
     private external fun destroyScene(id:Long)
     private external fun frame(id:Long,w:Int,h:Int,params:FloatArray)
     private var scene=0L
@@ -89,7 +89,7 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){
         super.onSizeChanged(w,h,oldw,oldh)
         if(w<=0 || h<=0)return
-        val scale=minOf(1f, 960f/w, 1200f/h)
+        val scale=minOf(1f, (if(detail>=3)1440f else 1080f)/w, (if(detail>=3)1650f else 1320f)/h)
         if(scale<1f)holder.setFixedSize((w*scale).roundToInt(),(h*scale).roundToInt())
         else holder.setSizeFromLayout()
     }
@@ -103,7 +103,7 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
     override fun onAccuracyChanged(s:Sensor?,i:Int){}
     override fun onSurfaceCreated(gl:GL10?,config:EGLConfig?){
         if(scene!=0L)destroyScene(scene)
-        scene=initScene()
+        scene=initScene(if(detail>=2 && !context.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice)context.assets else null)
     }
     override fun onSurfaceChanged(gl:GL10?,w:Int,h:Int){sw=w;sh=h}
     override fun onDetachedFromWindow(){
@@ -115,7 +115,7 @@ class Theatre(ctx:Context): GLSurfaceView(ctx), GLSurfaceView.Renderer, SensorEv
         if(scene==0L || sw==0 || sh==0)return
         val now=SystemClock.uptimeMillis()
         val time=System.nanoTime()
-        val dt=if(last==0L) .016f else ((time-last)*1e-9f).coerceIn(.001f,.05f)
+        val dt=if(last==0L) .016f else ((time-last)*1e-9f).coerceIn(.001f,.15f)
         last=time
         val active=animate && detail>0
         alive.update(if(active)dt else 0f,phase,(now-tapped)*.001f,(now-lastInput)*.001f,
@@ -154,8 +154,9 @@ fun Pet(s:Live, modifier:Modifier) {
     val v=host.vault
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val scene=remember(host){Theatre(host)}
-    val fx=v.num("fx",2)
-    val motion=fx>0 && v.num("motion",100)>0 && ValueAnimator.areAnimatorsEnabled() && !host.getSystemService(PowerManager::class.java).isPowerSaveMode
+    val saving=host.getSystemService(PowerManager::class.java).isPowerSaveMode
+    val fx=if(saving)minOf(1,v.num("fx",2)) else v.num("fx",2)
+    val motion=fx>0 && v.num("motion",100)>0 && ValueAnimator.areAnimatorsEnabled()
     val bg=MaterialTheme.colorScheme.background
     val tilt=v.yes("tilt",true)
     val label=t("Поздороваться с Вуми","Say hello to Woomi")

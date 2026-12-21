@@ -39,9 +39,29 @@ capture(){
   adb exec-out screencap -p > "captures/$1.png"
 }
 adb shell am start -W -n "$pkg/io.woomi.vpn.MainActivity"
-sleep 7
+sleep 9
+capture 00-welcome
+# Use accessibility labels so a new layout cannot silently skip the tested screen.
+touch_label(){
+  for attempt in {1..4}; do
+    adb shell uiautomator dump /sdcard/woomi-ui.xml >/dev/null || true
+    if coords=$(adb exec-out cat /sdcard/woomi-ui.xml | python3 ci/label.py "$@"); then
+      adb shell input tap $coords
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+touch_label 'Продолжить без почты' 'Continue without email'
+sleep 5
 capture 01-home
-adb shell input tap 540 1815
+touch_label 'Подключить' 'Connect'
+sleep 1
+capture 01-consent
+touch_label 'Отмена' 'Cancel'
+sleep 2
+touch_label 'Автовыбор' 'Automatic'
 sleep 3
 capture 02-servers
 adb shell input keyevent BACK
@@ -104,6 +124,9 @@ sudo dnsmasq --conf-file=/dev/null --bind-interfaces --listen-address=10.77.66.1
   marker(){ adb exec-out run-as "$pkg" cat files/test-outage 2>/dev/null | grep -q '^block$'; }
   for attempt in {1..135}; do
     if marker; then
+      # The marker is created only after the emulator verified its full tunnel.
+      sleep 1
+      adb exec-out screencap -p > captures/08-verified.png
       rule=(-i woomi0 -s 10.77.66.2/32 -j REJECT)
       sudo iptables -I FORWARD "${rule[@]}"
       echo "Blocked the test peer uplink"

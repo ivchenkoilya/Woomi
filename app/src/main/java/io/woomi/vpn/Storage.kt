@@ -50,13 +50,23 @@ class Vault(private val context: Context) {
         return String(c.doFinal(b, 12, b.size - 12), Charsets.UTF_8)
     }
 
+    // Device-only and explicitly unverified. Never sent as a credential.
+    @Synchronized fun localAddress():String = if(str("local.address").isEmpty()) "" else open("local.address")
+    @Synchronized fun saveLocal(email:String) {
+        val edit=disk.edit()
+        if(email.isEmpty()) edit.remove("local.address")
+        else edit.putString("local.address",seal("local.address",email))
+        check(edit.commit())
+        version.update{it+1}
+    }
+
     @Synchronized fun identity(): JSONObject? =
         if (str("id.v1").isEmpty()) null else JSONObject(open("id.v1"))
 
     @Synchronized fun identity(value: JSONObject?) {
         val edit = disk.edit()
         if (value == null) edit.remove("id.v1")
-        else edit.putString("id.v1", seal("id.v1",value.toString()))
+        else edit.remove("local.address").putString("id.v1", seal("id.v1",value.toString()))
         check(edit.commit())
         version.update { it+1 }
     }

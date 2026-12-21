@@ -8,6 +8,11 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.LinearEasing
+import kotlin.math.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
@@ -257,7 +262,7 @@ fun Screens(a: MainActivity, m: Model) {
             isAppearanceLightNavigationBars = !dark
         }
         if (
-            m.page==Page.ADD || m.page==Page.PROFILE && m.privateProfile || v.yes("lock") || v.yes("blockShots")
+            m.page==Page.ADD || (m.page==Page.PROFILE || m.welcoming && m.page==Page.HOME) && m.privateProfile || v.yes("lock") || v.yes("blockShots")
         )
             a.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else a.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -283,7 +288,7 @@ fun Screens(a: MainActivity, m: Model) {
                 else {
                     BackHandler(m.page != Page.HOME) { m.back() }
                     when (m.page) {
-                        Page.HOME -> Home(s, change)
+                        Page.HOME -> if(m.welcoming && !s.phase.busy()) Welcome() else Home(s, change)
                         else -> Details(m.page, s, change)
                     }
                     if (m.confirm != "") Confirm(s)
@@ -378,12 +383,13 @@ fun Home(s: Live, rev: Int) {
     val m = a.vm
     val v = m.v
     val p = v.selected()
+    val quick=BuildConfig.PERSONAL && p==null && v.list().isEmpty() && v.set("subs").isEmpty()
     val active = s.phase.busy()
     val on = s.phase==Phase.ONLINE
     val waiting = s.phase in listOf(Phase.STARTING,Phase.CHECKING,Phase.LOST,Phase.WAITING)
-    val star = if(fg==Ink) Color(0xFF7646C2) else Color(0xFFBFABFF)
+    val star = if(fg==Ink) Color(0xFF7646C2) else Color(0xFFC8B5FF)
     val tint = when { on->if(fg==Ink) Color(0xFF037966) else Color(0xFF65DFC0); s.phase==Phase.FAILED->MaterialTheme.colorScheme.error;else->accent }
-    val shape=rounded(26)
+    val shape=rounded(25)
     val cap=LocalView.current
     val sounds=LocalSounds.current
     var tick by remember { mutableLongStateOf(0L) }
@@ -400,7 +406,7 @@ fun Home(s: Live, rev: Int) {
             else -> t("Проверяю узлы","Testing relays")+"  ·  "+s.reason
         }
         Phase.STOPPING -> t("Закрываю туннель","Closing tunnel")
-        Phase.OFF -> if(p==null)t("Добавь свой профиль или выбери сервер","Import your profile or choose a server")
+        Phase.OFF -> if(quick || p?.shared==true)t("Вуми найдёт доступный публичный узел","Woomi will look for an available public relay") else if(p==null)t("Добавь свой профиль или выбери сервер","Import your profile or choose a server")
             else t("Нажми кнопку или проведи вправо","Tap the button or slide right")
         Phase.PAUSED -> elapsed(((s.resumeAt-tick)/1000).coerceIn(0,3600))
         Phase.FAILED -> when(s.reason){
@@ -426,31 +432,36 @@ fun Home(s: Live, rev: Int) {
             Row(Modifier.fillMaxWidth().padding(20.dp,if(compact)4.dp else 10.dp),verticalAlignment=Alignment.CenterVertically){
                 Logo()
                 Spacer(Modifier.width(6.dp))
-                Text("ALIVE",color=accent,fontSize=10.sp,fontWeight=FontWeight.Bold,
-                    modifier=Modifier.background(accent.copy(.11f),rounded(7)).padding(6.dp,3.dp))
+                Text("ALIVE",color=accent,letterSpacing=1.1.sp,fontSize=10.sp,fontWeight=FontWeight.ExtraBold,
+                    modifier=Modifier.background(accent.copy(.105f),rounded(9)).border(.8.dp,accent.copy(.23f),rounded(9)).padding(8.dp,4.dp))
                 Spacer(Modifier.weight(1f))
                 CircleIcon(Icons.Rounded.PersonOutline,t("Профиль","Profile")){m.show(Page.PROFILE)}
                 Spacer(Modifier.width(10.dp))
                 CircleIcon(Icons.Rounded.Tune,t("Настройки","Settings")){m.show(Page.SETTINGS)}
             }
             Spacer(Modifier.height(if(compact)0.dp else 10.dp))
-            Row(Modifier.clip(CircleShape).background(tint.copy(.085f)).border(1.dp,tint.copy(.21f),CircleShape)
-                .clickable(enabled=on){totals=!totals}.padding(horizontal=18.dp,vertical=9.dp),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                if(waiting) CircularProgressIndicator(Modifier.size(18.dp),color=tint,strokeWidth=2.dp)
-                else Icon(if(on)Icons.Rounded.VerifiedUser else Icons.Rounded.LockOpen,null,tint=tint,modifier=Modifier.size(21.dp))
-                Text(s.phase.label(v.ru),fontFamily=Heavy,color=fg,fontWeight=FontWeight.Black,
-                    fontSize=if(compact)17.sp else 20.sp,letterSpacing=(-.35).sp,lineHeight=25.sp)
+            Row(Modifier.clip(CircleShape).clickable(enabled=on){totals=!totals}.padding(horizontal=14.dp,vertical=4.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                if(waiting) CircularProgressIndicator(Modifier.size(20.dp),color=tint,strokeWidth=2.5.dp)
+                else Box(Modifier.size(33.dp).background(tint.copy(.13f),CircleShape)
+                    .border(1.dp,tint.copy(.22f),CircleShape),contentAlignment=Alignment.Center){
+                    Icon(when{on->Icons.Rounded.VerifiedUser;s.phase==Phase.FAILED->Icons.Rounded.ErrorOutline;else->Icons.Rounded.LockOpen},
+                        null,tint=tint,modifier=Modifier.size(19.dp))
+                }
+                Text(s.phase.label(v.ru),fontFamily=Heavy,color=if(on)tint else fg,fontWeight=FontWeight.Black,
+                    fontSize=if(compact||waiting)22.sp else 28.sp,letterSpacing=(-.72).sp,lineHeight=33.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(on) Icon(if(totals)Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,t("Подробности","Details"),tint=tint)
             }
             // Keep the 3D surface dimensions unchanged through STARTING, ONLINE, LOST and OFF.
-            Column(Modifier.fillMaxWidth().height(if(LocalDensity.current.fontScale>1.17f)62.dp else 48.dp),
+            Column(Modifier.fillMaxWidth().height(if(LocalDensity.current.fontScale>1.17f)62.dp else if(on)46.dp else 40.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                 Text(sub,color=soft,fontSize=13.sp,lineHeight=17.sp,textAlign=TextAlign.Center,maxLines=if(on)1 else 2,
                     modifier=Modifier.clip(CircleShape).clickable(enabled=on,onClickLabel=t("Скорость или трафик","Speed or totals")){totals=!totals}.padding(12.dp,3.dp))
                 if(on)Throughput(star)
             }
-            Pet(s,Modifier.fillMaxWidth().weight(1f))
+            Box(Modifier.fillMaxWidth().weight(1f)){
+                Pet(s,Modifier.fillMaxSize())
+            }
             AnimatedVisibility(on && totals) {
                 Column(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=6.dp)
                     .clip(rounded(22)).background(tint.copy(.09f)).clickable{m.show(Page.DATA)}.padding(14.dp)){
@@ -459,28 +470,35 @@ fun Home(s: Live, rev: Int) {
                     Info(if(v.num("mode")==0)t("Полный туннель","Full tunnel") else t("Проверен маршрут WOOMI в правилах приложений","Checked WOOMI's route in the VPN app list"))
                 }
             }
-            Column(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                Row(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(star.copy(.13f),panel,star.copy(.075f)))).border(1.dp,star.copy(.23f),shape)
-                    .clickable{m.show(Page.NODES)}.padding(14.dp,if(compact)9.dp else 13.dp),
+            Column(Modifier.fillMaxWidth().padding(horizontal=13.dp).padding(bottom=4.dp)
+                .clip(rounded(34)).background(Brush.verticalGradient(listOf(star.copy(.108f),panel.copy(.93f),panel.copy(.32f))))
+                .border(1.dp,Brush.verticalGradient(listOf(star.copy(.28f),star.copy(.045f))),rounded(34))
+                .padding(horizontal=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                Row(Modifier.fillMaxWidth().clip(shape)
+                    .clickable{m.show(Page.NODES)}.padding(10.dp,if(compact)10.dp else 15.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    Box(Modifier.size(44.dp).background(star.copy(.17f),CircleShape),contentAlignment=Alignment.Center){
-                        Icon(if(p?.shared==true)Icons.Rounded.Bolt else if(p?.imported==true)Icons.Rounded.Key else Icons.Rounded.Public,null,tint=star,modifier=Modifier.size(26.dp))
+                    Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(star.copy(.27f),star.copy(.06f))),rounded(17))
+                        .border(1.dp,star.copy(.18f),rounded(17)),contentAlignment=Alignment.Center){
+                        Icon(if(quick || p?.shared==true)Icons.Rounded.Bolt else if(p?.imported==true)Icons.Rounded.Key else Icons.Rounded.Public,null,tint=star,modifier=Modifier.size(26.dp))
                     }
                     Column(Modifier.weight(1f)){
-                        Text(if(s.relay.isNotBlank() && p?.imported!=true)v.poolName(s.reason.toIntOrNull()?:0) else p?.title(v)?:t("Выбрать сервер","Select server"),
+                        Text(if(s.relay.isNotBlank() && p?.imported!=true)v.poolName(s.reason.toIntOrNull()?:0) else p?.title(v)?:if(quick)t("Автовыбор","Automatic")else t("Выбрать сервер","Select server"),
                             fontFamily=Heavy,color=fg,fontWeight=FontWeight.Black,fontSize=18.sp,lineHeight=22.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text(when{
                             p?.imported==true->v.str("subProtocol")+"  ·  "+t("Моя подписка","My subscription")
                             s.relay.isNotBlank()->s.relay+"  ·  "+s.protocol
+                            quick -> t("Сторонние узлы  ·  Только для теста","Third-party relays  ·  Testing only")
                             p==null->t("Импорт ключа или файла WireGuard","Import a key or WireGuard file")
                             p.shared->t("Публичная сеть  ·  Только тест","Public network  ·  Test only")
                             else->"WireGuard"
                         },fontSize=12.sp,lineHeight=17.sp,color=soft,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                     if(on && s.time!=null)Text("${s.time} ms",fontSize=12.sp,color=tint,modifier=Modifier.clip(CircleShape).background(tint.copy(.13f)).padding(8.dp,4.dp))
-                    Icon(Icons.Rounded.ChevronRight,null,tint=soft)
+                    Box(Modifier.size(34.dp).background(fg.copy(.06f),CircleShape),contentAlignment=Alignment.Center){
+                        Icon(Icons.Rounded.UnfoldMore,null,tint=fg,modifier=Modifier.size(19.dp))
+                    }
                 }
-                Spacer(Modifier.height(if(compact)10.dp else 15.dp))
+                Spacer(Modifier.height(2.dp))
                 PulseSwitch(when {
                     s.phase==Phase.PAUSED ->t("Продолжить","Resume")
                     s.phase==Phase.STOPPING ->t("Отключение","Stopping")
@@ -543,13 +561,15 @@ internal fun PulseSwitch(label:String,on:Boolean,waiting:Boolean,compact:Boolean
     val currentClick by rememberUpdatedState(click)
     val description = if(waiting)t("Отменить подключение","Cancel connection") else label
     val start by animateColorAsState(if(on)Color(0xFFA2F3DE) else Color(0xFFFFB77D),label="top")
-    val end by animateColorAsState(if(on)Color(0xFF47C9AF) else Color(0xFFFF783D),label="base")
-    val height=if(compact)57.dp else 67.dp
-    val thumb=height-16.dp
+    val end by animateColorAsState(if(on)Color(0xFF47C9AF) else Color(0xFFFF632F),label="base")
+    val loop=rememberInfiniteTransition(label="current")
+    val drift=loop.animateFloat(0f,1f,infiniteRepeatable(tween(if(waiting)1450 else 3250,easing=LinearEasing)),label="beam")
+    val height=if(compact)60.dp else 72.dp
+    val thumb=height-14.dp
     Box(Modifier.fillMaxWidth().height(height)
         .graphicsLayer { scaleX=scale.value;scaleY=scale.value }
-        .shadow(14.dp,CircleShape,ambientColor=end,spotColor=end).clip(CircleShape)
-        .background(Brush.linearGradient(listOf(start,lerp(start,end,.59f),end)))
+        .shadow(10.dp,CircleShape,ambientColor=end,spotColor=end).clip(CircleShape)
+        .background(Brush.horizontalGradient(if(on)listOf(end,lerp(end,start,.44f),start) else listOf(start,Color(0xFFFF9557),end)))
         .border(1.dp,Color.White.copy(.46f),CircleShape)
         .semantics { stateDescription=description }
         .pointerInput(on,waiting,enabled) {
@@ -572,31 +592,39 @@ internal fun PulseSwitch(label:String,on:Boolean,waiting:Boolean,compact:Boolean
         }
         .clickable(interactionSource=interaction,indication=null,enabled=enabled,role=Role.Button,onClickLabel=description,onClick=click),
         contentAlignment=Alignment.Center){
-        Canvas(Modifier.fillMaxSize().padding(5.dp)){
+        Canvas(Modifier.fillMaxSize()){
             val h=size.height
-            drawRoundRect(Color.White.copy(.46f),cornerRadius=CornerRadius(h/2,h/2),style=Stroke(.9.dp.toPx()))
-            val glowX=h*.5f+(size.width-h)*travel
-            drawCircle(Color.White.copy(.12f),h*1.12f,Offset(glowX,center.y))
-            drawCircle(Color.White.copy(.18f),h*.70f,Offset(glowX,center.y))
-            for(i in 0..2)for(dir in listOf(1f,-1f)){
-                val x=(if(dir>0)size.width else 0f)-dir*(17+8*i).dp.toPx()
-                val r=4.dp.toPx()
-                val c=Ink.copy((.53f-i*.145f)*(if(dir>0)1-travel else travel))
-                for(sign in listOf(1f,-1f))
-                    drawLine(c,Offset(x-dir*r,center.y+r*sign),Offset(x,center.y),2.dp.toPx(),StrokeCap.Round)
+            val w=size.width
+            val phase=drift.value
+            drawRect(Brush.verticalGradient(listOf(Color.White.copy(.29f),Color.Transparent,Ink.copy(.08f))))
+            drawRoundRect(Color.White.copy(.40f),Offset(3.dp.toPx(),3.dp.toPx()),Size(w-6.dp.toPx(),h-6.dp.toPx()),
+                cornerRadius=CornerRadius(h/2),style=Stroke(.8.dp.toPx()))
+            val glowX=h*.5f+(w-h)*travel
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(.51f),Color.Transparent),Offset(glowX,center.y),1.14f*h),1.14f*h,Offset(glowX,center.y))
+            val beam=if(on)(1-phase)*(w+3*h)-1.5f*h else phase*(w+3*h)-1.5f*h
+            drawRect(Brush.linearGradient(listOf(Color.Transparent,Color.White.copy(.25f),Color.Transparent),
+                Offset(beam-h*.67f,0f),Offset(beam+h*.67f,h*.47f)))
+            val sign=if(on)-1f else 1f
+            for(i in 0..2){
+                val x=if(on)(22+8*i).dp.toPx() else w-(22+8*i).dp.toPx()
+                val r=5.dp.toPx()
+                val brightness=.22f+.40f*(.5f+.5f*cos(phase*12.56637f+i*.81f))
+                val c=Ink.copy(brightness*(if(on)travel else 1-travel))
+                for(y in listOf(-1f,1f))
+                    drawLine(c,Offset(x-sign*r,center.y+r*y),Offset(x,center.y),2.35.dp.toPx(),StrokeCap.Round)
             }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=8.dp)){
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=7.dp)){
             val width=maxWidth-thumb
             Box(Modifier.offset{IntOffset((width.toPx()*travel).toInt(),0)}.size(thumb)
-                .shadow(4.dp,CircleShape).background(Paper,CircleShape)
-                .border(1.dp,Color.White,CircleShape),contentAlignment=Alignment.Center){
-                if(waiting)CircularProgressIndicator(Modifier.size(33.dp),color=Ink.copy(.54f),strokeWidth=1.5.dp)
+                .shadow(6.dp,CircleShape).background(Brush.verticalGradient(listOf(Color(0xFF33283D),Color(0xFF161321))),CircleShape)
+                .border(1.3.dp,Color.White.copy(.63f),CircleShape),contentAlignment=Alignment.Center){
+                if(waiting)CircularProgressIndicator(Modifier.size(33.dp),color=start,strokeWidth=1.5.dp)
                 Icon(when{waiting->Icons.Rounded.Stop;on->Icons.Rounded.Lock;else->Icons.Rounded.PowerSettingsNew},
-                    null,Modifier.size(if(waiting)19.dp else 26.dp),tint=Ink)
+                    null,Modifier.size(if(waiting)19.dp else 29.dp),tint=start)
             }
         }
         Text(label,Modifier.alpha(if(drag!=null).24f else 1f).padding(start=if(waiting)thumb+33.dp else thumb+8.dp,end=if(waiting)32.dp else thumb+8.dp),color=Ink,fontFamily=Heavy,
-            fontWeight=FontWeight.Black,fontSize=if(compact)18.sp else 20.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            fontWeight=FontWeight.Black,fontSize=if(compact)18.sp else 21.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }

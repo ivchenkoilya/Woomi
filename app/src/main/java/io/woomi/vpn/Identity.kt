@@ -16,6 +16,8 @@ import androidx.compose.material3.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -86,12 +88,33 @@ private fun JSONObject.rows(key:String):List<JSONObject>{
 }
 
 @Composable
-fun Account(){
+fun Welcome(){
+    BoxWithConstraints(Modifier.fillMaxSize()){
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=22.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(9.dp)){
+            Row(Modifier.padding(top=13.dp),verticalAlignment=Alignment.CenterVertically){
+                Logo()
+                Text(" ID",fontFamily=Heavy,fontSize=26.sp,color=accent)
+            }
+            Account(true, (this@BoxWithConstraints.maxHeight*.39f).coerceIn(178.dp,370.dp))
+        }
+    }
+}
+@Composable
+fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
     val a=LocalHost.current
     val v=a.vault
     val owner=LocalLifecycleOwner.current
     val scope=rememberCoroutineScope()
     var profile by remember{mutableStateOf<JSONObject?>(null)}
+    var address by remember{mutableStateOf("")}
+    val focus=LocalFocusManager.current
+    fun enter(){
+        focus.clearFocus()
+        v.put("welcomed",true)
+        a.vm.welcoming=false
+        a.vm.show(Page.HOME)
+    }
     var loading by remember{mutableStateOf(true)}
     var email by remember{mutableStateOf("")}
     var code by remember{mutableStateOf("")}
@@ -112,6 +135,7 @@ fun Account(){
     LaunchedEffect(owner){
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED){
             profile=withContext(Dispatchers.IO){runCatching{v.identity()?.optJSONObject("profile")}.getOrNull()}
+            address=withContext(Dispatchers.IO){runCatching{v.localAddress()}.getOrDefault("")}
             loading=false
             while(isActive){
                 if(profile!=null && busy.isEmpty()){
@@ -129,6 +153,15 @@ fun Account(){
         busy=op;msg=""
         scope.launch{
             try{
+                if(op=="device"||op=="forget"){
+                    val local=if(op=="device")email.trim() else ""
+                    withContext(Dispatchers.IO){v.saveLocal(local)}
+                    address=local
+                    email=""
+                    if(op=="device") enter()
+                    else { v.put("welcomed",false);a.vm.welcoming=true;a.vm.show(Page.HOME) }
+                    return@launch
+                }
                 val data=when(op){
                     "send","verify"->JSONObject().put("email",email.trim()).put("code",code)
                     "delete"->JSONObject().put("confirm",profile?.optString("email"))
@@ -140,7 +173,9 @@ fun Account(){
                 when(op){
                     "send"->{sent=true;code="";next=System.currentTimeMillis()+60000;v.put("resend",next.toString())}
                     "local","global","delete"->{profile=null;sent=false;success=false;code="";email=""}
-                    else->{profile=r;success=op=="verify";code=""}
+                    else->{profile=r;success=op=="verify";code=""
+                        if(success){address="";if(welcome){delay(1250);enter()}}
+                    }
                 }
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
@@ -156,11 +191,12 @@ fun Account(){
     }
     var ready by remember{mutableStateOf<Boolean?>(null)}
     LaunchedEffect(Unit){ready=runCatching{v.account("catalog").getBoolean("ready")}.getOrNull()}
-    SideEffect { a.vm.privateProfile=loading || profile!=null || sent || email.isNotEmpty() }
+    SideEffect { a.vm.privateProfile=loading || profile!=null || sent || email.isNotEmpty() || address.isNotEmpty() }
     DisposableEffect(Unit){ onDispose { a.vm.privateProfile=true } }
     val user=profile
+    val deviceOnly=ready!=true && !sent
     val idle=busy.isEmpty()
-    Box(Modifier.fillMaxWidth().height(if(user==null)192.dp else 140.dp)){
+    Box(Modifier.fillMaxWidth().height(if(user==null)sceneHeight else 140.dp)){
         Pet(Live(if(success)Phase.ONLINE else if(busy=="send")Phase.STARTING else Phase.OFF),Modifier.fillMaxSize())
         if(busy=="send" || user==null && sent){
             val lift by animateFloatAsState(if(sent)1f else 0f,tween(640),label="mail")
@@ -169,8 +205,17 @@ fun Account(){
     }
     if(loading){LinearProgressIndicator(Modifier.fillMaxWidth());return}
     if(user==null){
-        Text(if(sent)t("Проверьте почту","Check your email") else t("Добро пожаловать","Welcome"),fontFamily=Heavy,fontSize=26.sp)
-        if(ready==false)Info(t("Отправка кодов пока отключена. Для своих профилей вход не требуется.","Email delivery is off. Local profiles work without sign-in."))
+        if(address.isNotEmpty()&&!welcome){
+            Text(address,fontFamily=Heavy,fontSize=20.sp)
+            Info(t("Локальный профиль · Почта не подтверждена. Синхронизация выключена.","Local profile · Email unverified. Sync off."))
+            Cell(t("Удалить адрес с телефона","Remove local address"),icon=Icons.Rounded.Logout,enabled=idle){run("forget")}
+        }
+        if(address.isEmpty() || !deviceOnly || welcome){
+        Text(if(sent)t("Проверьте почту","Check your email") else if(welcome)t("Привет, я Вуми!","Hi, I'm Woomi!") else t("Добро пожаловать","Welcome"),
+            modifier=Modifier.fillMaxWidth(),textAlign=if(welcome)TextAlign.Center else TextAlign.Start,fontFamily=Heavy,fontSize=if(welcome)31.sp else 26.sp)
+        if(!sent)Text(if(deviceOnly)t("Введи почту для профиля на этом телефоне. Без кода и синхронизации.","Use email on this phone only. No code or sync.")
+            else t("Войди по коду из письма","Sign in with an email code"),Modifier.fillMaxWidth().padding(horizontal=8.dp),
+            color=soft,textAlign=if(welcome)TextAlign.Center else TextAlign.Start,fontSize=14.sp,lineHeight=19.sp)
         if(sent){
             Info(email)
             BasicTextField(code,{code=it.filter{c->c in '0'..'9'}.take(6)},enabled=idle,
@@ -195,8 +240,20 @@ fun Account(){
         }else{
             OutlinedTextField(email,{email=it.take(254)},Modifier.fillMaxWidth(),enabled=idle,singleLine=true,
                 shape=rounded(20),label={Text("Email")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email))
-            Action(t("Продолжить","Continue")+(if(left>0)" · $left s" else ""),
-                ready!=false&&idle&&left==0&&android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()){run("send")}
+            val valid=idle && left==0 && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
+            Button({run(if(deviceOnly)"device" else "send")},enabled=valid,contentPadding=PaddingValues(0.dp),
+                modifier=Modifier.fillMaxWidth().height(60.dp),shape=rounded(22),
+                colors=ButtonDefaults.buttonColors(containerColor=Color.Transparent,disabledContainerColor=Color.Transparent)){
+                Row(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xFFFFBB82),Orange))).padding(horizontal=21.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                    Text((if(deviceOnly)t("Продолжить","Continue") else t("Получить код","Send code"))+(if(left>0)" · $left s" else ""),color=Ink,fontFamily=Heavy,fontSize=19.sp)
+                    Icon(Icons.Rounded.East,null,tint=Ink)
+                }
+            }
+        }
+        }
+        if(welcome)TextButton({enter()},enabled=idle,modifier=Modifier.fillMaxWidth()){
+            Text(t("Продолжить без почты","Continue without email"),color=fg,fontWeight=FontWeight.Bold)
         }
     }else{
         Text(user.optString("email"),fontFamily=Heavy,fontSize=20.sp)
@@ -232,6 +289,13 @@ fun Account(){
     }
     if(!idle)LinearProgressIndicator(Modifier.fillMaxWidth())
     if(msg.isNotEmpty())Text(msg,color=accent)
+    if(welcome){
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+            TextButton({a.url("$SITE/privacy.html")}){Text(t("Конфиденциальность","Privacy"),color=soft,fontSize=12.sp)}
+            TextButton({a.url("$SITE/terms.html")}){Text(t("Условия","Terms"),color=soft,fontSize=12.sp)}
+        }
+        return
+    }
     Cell(t("Политика конфиденциальности","Privacy policy")){a.url("$SITE/privacy.html")}
     Cell(t("Условия использования","Terms of use")){a.url("$SITE/terms.html")}
     Cell(t("Поддержка","Support")){a.url("$SITE/#faq")}

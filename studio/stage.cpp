@@ -7,6 +7,7 @@
 #include <cstdint>
 #ifdef __ANDROID__
 #include <jni.h>
+#include <android/asset_manager_jni.h>
 #include <android/log.h>
 #define NOTE(s) __android_log_print(ANDROID_LOG_ERROR,"WoomiGL","%s",s)
 #else
@@ -104,14 +105,28 @@ void main(){
  vec3 c=dye.rgb*light;
  if (dye.a==1. || dye.a==2.){
     // Weave and velvet are anchored in model space. Mipmaps filter the twist at oblique angles.
-    vec2 weave=local.xy+local.z*vec2(.31,.43);
-    vec3 nap=texture(fibres,weave*(dye.a==2.?.88:1.55)).rgb;
-    float yarn=dye.a==2.?nap.g:nap.r;
-    c*=(.73+.54*yarn);
-    c+=dye.rgb*(nap.b-.5)*.11+vec3(.14,.099,.085)*pow(shine,8.);
-    if(dye.a==2.)c+=vec3(.16,.105,.092)*nap.g*nap.g;
-    c+=vec3(.31,.18,.12)*edge*(.5+lit);
-    if(dye.a==2.) c*=.69;
+    bool fleece=dye.a==1.;
+    vec2 uv=local.xy+local.z*vec2(.19,.225);
+    vec2 uv2=local.zy+local.x*vec2(.23,.094);
+    float fiber=texture(fibres,uv*(fleece?.56:.42)).r;
+    float side=texture(fibres,uv2*(fleece?.67:.59)).r;
+    float height=mix(fiber,side,smoothstep(.54,.96,abs(N.x)));
+    float ridges=(height-.5)*1.12;
+    vec3 nap=normalize(N-vec3(dFdx(height),dFdy(height),0.)*.83);
+    float scatter=pow(max(0.,1.-abs(dot(nap,eye))),2.);
+    float sheen=pow(max(0.,dot(nap,normalize(vec3(-.19,.9,.64)))),4.);
+    float bounce=.5+.5*dot(nap,L);
+    c*=.86+.19*bounce+.75*ridges;
+    c+=dye.rgb*.12*sheen;
+    c+=mix(vec3(.35,.145,.057),vec3(.58,.42,.93),smoothstep(-.66,.94,N.x))*scatter*(.36+.65*lit);
+    c+=vec3(.13,.11,.12)*smoothstep(.32,.9,lit)*(.21+height*.56);
+    if(!fleece){
+       c*=.61;
+       c+=vec3(.17,.107,.15)*smoothstep(.5,.86,height)*(.34+lit);
+    }else{
+       c=mix(c,vec3(1.,.56,.24),.21*sheen);
+       c+=vec3(.015,.03,.08)*max(0.,N.x);
+    }
  }
  if(dye.a==7.){
     float r=length(local.xy);
@@ -121,7 +136,12 @@ void main(){
     c=mix(c,mix(vec3(1.,.72,.31),vec3(.84,.9,1.),mood),glint);
     c+=vec3(.67,.4,.19)*exp(-r*4.);
  }
- if(dye.a==3.) c=dye.rgb*(.78+.22*lit)+vec3(.19,.135,.12)*pow(shine,24.)+edge*.12;
+ if(dye.a==3.){
+    float d=length(local.xy);
+    float rays=sin(atan(local.y,local.x)*34.+4.*d);
+    c=mix(dye.rgb,vec3(.38,.183,.081)*(.92+.18*rays),smoothstep(.54,.8,d)*(1.-smoothstep(.81,.98,d)));
+    c+=vec3(.193,.135,.24)*smoothstep(.04,.68,local.y)+.29*pow(shine,19.)+.12*edge;
+ }
  if(dye.a==5.) c=dye.rgb*(.54+.52*lit)+vec3(1.,.86,.64)*(.83*pow(shine,20.)+.36*edge);
  if(dye.a==6.) c+=.16*pow(shine,6.);
  if(dye.a==4.) c=dye.rgb;
@@ -151,8 +171,8 @@ vec3 flecks(vec2 p,float scale,float t,vec3 c,float dark){
  float h=noise21(id);
  vec2 r=fract(a)-.18-.64*vec2(h,noise21(id+7.13));
  float d=length(r);
- float w=.022+.029*h;
- float l=.5+.4*cos(20.*h+t*5.);
+ float w=.021+.036*h;
+ float l=.56+.44*cos(20.*h+t*8.);
  float k=(1.-smoothstep(w*.47,w,d)) + exp(-d*19.)*.48;
  if(h>.77) k+=max(0.,1.-abs(r.x*r.y)*630.-d*5.);
  return c*k*l*mix(.68,.95,dark)*smoothstep(.73,1.26,length(p));
@@ -182,6 +202,21 @@ void main(){
  stroke=mix(stroke,vec3(.34,1.,.84),mood);
  float energy=clamp(mood+emotion.x*(.69+.17*cos(clockTime*5.)),0.,1.);
  float r=length((p-vec2(0.,.16))*vec2(1.,.93));
+ if(fx>.5){
+    vec2 n=p*.91;
+    float t=clockTime*.34;
+    n+=vec2(.21*sin(t+n.y*2.),.24*cos(n.x*1.6-t));
+    float nebula=sin(n.x*2.3+n.y*1.88+t)+.42*cos(n.y*4.2-t*2.9+n.x*3.76)+.13*sin(n.x*9.1+n.y*7.1+2.*t);
+    float dust=exp(-abs(nebula)*2.75);
+    c+=mix(vec3(.27,.15,.54),vec3(.069,.48,.48),mood)*dust*.35;
+    float phase=mod(clockTime+2.,6.8);
+    vec2 track=p-vec2(1.89-2.66*phase,1.75-.86*phase);
+    track=mat2(.951,-.307,.307,.951)*track;
+    c+=vec3(1.,.78,.59)*(.92*exp(-length(track)*58.)+step(0.,track.x)*exp(-abs(track.y)*129.-track.x*3.5));
+    float theta=atan(p.y-.16,p.x);
+    float haloSweep=pow(.5+.5*cos(theta*2.-clockTime*1.9),5.);
+    c+=mix(vec3(.75,.39,1.),stroke,energy)*haloSweep*(.62*exp(-abs(r-1.54)*116.)+.18*exp(-abs(r-1.54)*12.));
+ }
  float edge=abs(r-1.42);
  c+=stroke*(.043+.33*energy)*exp(-edge*8.);
  c+=stroke*energy*(.46*exp(-edge*154.)+.09*exp(-abs(r-1.51-.03*sin(clockTime*2.))*44.));
@@ -198,6 +233,8 @@ void main(){
  float ring=length(q);
  c+=stroke*(.25*exp(-abs(ring-1.31)*40.)+.12*exp(-abs(ring-1.52)*24.));
  c=mix(c,stroke,.066*exp(-ring*ring*.63));
+ float orb=length(vec2(q.x-1.31*cos(clockTime*1.51),q.y-1.31*sin(clockTime*1.51)));
+ c+=stroke*(.38*exp(-orb*4.)+.82*exp(-orb*22.));
  float shadow=exp(-dot(q,q)*1.7);
  c=mix(c,vec3(.068,.028,.079),(.65+.33*dark)*shadow*(1.-jump*.65));
  if(fx>.5){
@@ -216,11 +253,11 @@ void main(){
  }
  if (fx>.5){
    vec3 tint=mix(vec3(.81,.324,.19),vec3(.98,.76,.58),dark);
-   c+=flecks(p,3.8,clockTime*.085,tint,dark);
-   if(fx>1.5)c+=flecks(p,6.8,clockTime*.136,vec3(.64,.62,1.),dark);
+   c+=flecks(p,3.8,clockTime*.153,tint,dark);
+   if(fx>1.5)c+=flecks(p,6.8,clockTime*.243,vec3(.64,.62,1.),dark);
    if(fx>2.5)c+=flecks(p,9.3,clockTime*.214,tint,dark)*.65;
-   c=moon(c,p-vec2(1.186,.938+.067*sin(clockTime*1.35)),vec3(.94,.384,.18),.106);
-   vec2 lilac=p-vec2(-1.293,-.433+.059*cos(clockTime*1.2));
+   c=moon(c,p-vec2(1.253+.10*cos(clockTime*.62),1.018+.129*sin(clockTime*.96)),vec3(.94,.384,.18),.138);
+   vec2 lilac=p-vec2(-1.34+.11*sin(clockTime*.52),-.37+.155*cos(clockTime*.88));
    c=mix(c,vec3(.702,.568,.994)+.22*clamp((-lilac.x+lilac.y)*9.,0.,1.),1.-smoothstep(.063,.07,length(lilac)));
  }
 
@@ -271,13 +308,13 @@ struct Mesh{
    V p=a.p+(b.p-a.p)*s+(c.p-a.p)*t;
    V nrm=(a.n+(b.n-a.n)*s+(c.n-a.n)*t).unit();
    V drift={randf()-.5f,randf()-.77f,randf()-.5f};
-   V w=nrm.cross(drift).unit()*(len*(.073f+.084f*randf()));
-   V tip=p+(nrm+drift)*((.29f+.68f*randf())*len);
+   V w=nrm.cross(drift).unit()*(len*(.024f+.047f*randf()));
+   V tip=p+(nrm*.78f+drift)*((.36f+.68f*randf())*len);
    auto k=(unsigned)vv.size();
-   float tone=a.tone*(.72f+.47f*randf());
+   float tone=a.tone*(.71f+.54f*randf());
    V delta=a.delta+(b.delta-a.delta)*s+(c.delta-a.delta)*t;
    vv.push_back({p-w,nrm,tone,delta});vv.push_back({p+w,nrm,tone,delta});
-   vv.push_back({tip,(nrm+drift*.36f).unit(),tone*1.12f,delta});
+   vv.push_back({tip,(nrm+drift*.36f).unit(),tone*1.27f,delta});
    idx.insert(idx.end(),{k,k+1,k+2});
   }
   // Static triangle streams avoid index-buffer shadow copies in emulated GLES.
@@ -307,6 +344,35 @@ template<size_t N> V curve(const V (&keys)[N],float v){
  V a=keys[max(k-1,0)],b=keys[k],c=keys[k+1],d=keys[min(k+2,(int)N-1)];
  return b+((c-a)+((a*2-b*5+c*4-d)+(b*3-a-c*3+d)*t)*t)*(.5f*t);
 }
+bool highResFleece(void* manager){
+ GLint cap=0;glGetIntegerv(GL_MAX_TEXTURE_SIZE,&cap);
+ if(cap<4096)return false;
+ constexpr int N=4096;
+ #ifdef __ANDROID__
+ if(!manager)return false;
+ AAsset* asset=AAssetManager_open(static_cast<AAssetManager*>(manager),"fleece.r8",AASSET_MODE_BUFFER);
+ if(!asset)return false;
+ const void* data=AAsset_getLength(asset)==N*N ? AAsset_getBuffer(asset):nullptr;
+ #else
+ FILE* file=fopen("app/src/main/assets/fleece.r8","rb");
+ if(!file)return false;
+ vector<unsigned char> detail(N*N);
+ const void* data=fread(detail.data(),1,N*N,file)==N*N ? detail.data():nullptr;
+ fclose(file);
+ #endif
+ if(data){
+   GLuint tex;
+   glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);
+   glTexImage2D(GL_TEXTURE_2D,0,GL_R8,N,N,0,GL_RED,GL_UNSIGNED_BYTE,data);
+   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+   glGenerateMipmap(GL_TEXTURE_2D);
+ }
+ #ifdef __ANDROID__
+ AAsset_close(asset);
+ #endif
+ return data && glGetError()==GL_NO_ERROR;
+}
 void yarnMap(){
  constexpr int N=256;
  vector<unsigned char> map(N*N*3);
@@ -330,5 +396,5 @@ void yarnMap(){
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
  glGenerateMipmap(GL_TEXTURE_2D);
 }
-const V red{1,.295f,.078f},darkred{.77f,.168f,.051f},fur{.148f,.126f,.141f},cream{1,.906f,.757f};
+const V red{1,.337f,.082f},darkred{.77f,.168f,.051f},fur{.148f,.126f,.141f},cream{1,.906f,.757f};
 #include "plush.inc"

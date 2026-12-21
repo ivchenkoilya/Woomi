@@ -17,3 +17,4 @@ local.properties
 supabase/.temp/
 web/screens/
 !.env.example
+app/src/main/assets/fleece.r8

@@ -3,7 +3,7 @@ Vertex hoodPoint(float u,float v){
     const V keys[]={{.81,.60,.25},{.82,.64,.48},{.865,.71,.72},{.94,.79,.868},{1.025,.87,.89},{1.08,.94,.822},{1.137,1,.65},{1.125,1,.515},{1.132,1,.35},{1.116,.97,.20},{1.047,.89,-.11},{.88,.75,-.428},{.55,.454,-.635},{.001,.001,-.73}};
     V r=curve(keys,v);
     float x=sin(u),y=-cos(u),k=sat((.68f-v)*2.1f);
-    float flute=.015f*sin(8*u+5*v)+.012f*cos(15*u-2*v);
+    float flute=.021f*sin(8*u+5*v)+.012f*cos(15*u-2*v);
     float seam=exp(-sq(x*49))*sat(y*12);
     float peak=sq(sq(max(0.f,y)));
     float pinch=exp(-sq(x*4.6f))*max(-y,0.f);
@@ -15,11 +15,15 @@ Vertex hoodPoint(float u,float v){
     float fold=exp(-sq((v-.282f)*21.f));
     float rim=exp(-sq((v-.365f)*39.f));
     float thread=exp(-sq((v-.346f)*41.f))*(.5f+.5f*cos(u*70));
-    p.z+=.046f*fold-.025f*rim;
+    p.z+=.068f*fold-.038f*rim;
+    float foldLine=sin(13*u+v*10+3*sin(2*u));
+    float gathers=(.52f+.48f*foldLine)*(.52f+.48f*foldLine)*(.5f-.5f*y);
+    p.z-=.051f*gathers*r.y;
+    p.x+=.035f*x*gathers;
     p.y+=.023f*y*fold;
     float shade=sat((v-.072f)*6.36f);
     float ao=(.29f+.73f*shade)*(.96f+.041f*cos(v*31.f))*(1-.22f*seam);
-    ao*=1.f+.096f*fold-.29f*rim+.25f*thread;
+    ao*=1.f+.093f*fold-.31f*rim+.43f*thread-.18f*gathers;
     V delta={-.48f*p.x*k,(-.108f-p.y)*k*.62f,.095f*k+.069f*k*cos(16*u)};
     return Vertex{p,{},ao,delta};
 }
@@ -27,8 +31,8 @@ struct Studio{
  Mesh hood,body,face,foot,sleeve,cuff,orb,tassel,plain,cord,ring,mitten;
  GLint path;int quality=2;
  GLuint obj,bg;GLint tr,dye,closing;
- Studio(){
-  yarnMap();
+ Studio(void* manager=nullptr){
+  if(!highResFleece(manager))yarnMap();
   obj=program(vert,frag);bg=program(flat,sky);
   tr=glGetUniformLocation(obj,"tr");dye=glGetUniformLocation(obj,"dye");closing=glGetUniformLocation(obj,"morph");
   path=glGetUniformLocation(obj,"path[0]");
@@ -37,14 +41,14 @@ struct Studio{
     float r=1+.205f*cos(tau*v);
     return Vertex{{r*cos(u),r*sin(u),.205f*sin(tau*v)},{},.94f+.06f*cos(tau*v),{}};
   });
-  mitten.surface(26,16,ball,850,.095f);
+  mitten.surface(26,16,ball,1000,.11f);
   face.surface(62,34,[](float u,float v){
     auto a=ball(u,v);
     a.tone=.56f+.44f*sat(a.p.z);
     return a;
-  },8200,.084f);
-  foot.surface(38,23,ball,2500,.099f);
-  hood.surface(108,60,hoodPoint,14900,.041f,true);
+  },14200,.095f);
+  foot.surface(38,23,ball,4900,.147f);
+  hood.surface(108,60,hoodPoint,34000,.065f,true);
   body.surface(88,62,[](float u,float v){
     const V keys[]={{.01,-1.33,1},{.51,-1.31,.86},{.75,-1.25,1},{.77,-1.13,.91},{.90,-1.063,1},{.91,-.966,1},{.86,-.90,.89},{.897,-.83,1},{.88,-.73,1},{.842,-.665,.93},{.852,-.52,1},{.782,-.321,1},{.804,-.224,.85},{.83,-.105,1},{.697,.002,.82},{.002,.08,1}};
     V r=curve(keys,v);
@@ -53,13 +57,14 @@ struct Studio{
     float rad=r.x*(1+rib+.016f*cos(7*u+6*v));
     float wave=.025f*sin(u*3+v*5)+.013f*sin(6*u+v*13);
     return Vertex{{x*rad,r.y+wave,z*rad*.858f},{},r.z*(.97f-.35f*sat(2.4f*(r.y+.58f)))+rib*5,{}};
-  },4900,.041f);
+  },9500,.057f);
   sleeve.surface(48,28,[](float u,float v){
     auto a=ball(u,v);
-    float rib=.072f*exp(-sq((a.p.y+.335f)*10));
+    float rib=.091f*exp(-sq((a.p.y+.335f+.12f*a.p.x)*10))+.058f*exp(-sq((a.p.y-.06f-.12f*a.p.z)*11));
+    a.p.y+=.035f*cos(6*u)*sin(pi*v);
     a.p.x*=1-rib;a.p.z*=1-rib;a.tone=.93f-rib*2;
     return a;
-  },2000,.079f);
+  },3300,.113f);
   cuff.surface(96,10,[](float u,float v){
     float rad=.86f+.12f*sin(pi*v)+.037f*cos(24*u);
     return Vertex{{rad*sin(u),v*2-1,rad*cos(u)},{},.925f+.083f*cos(24*u),{}};
@@ -90,8 +95,8 @@ struct Studio{
  void render(int w,int h,float t,float yaw,float tilt,float eyeX,float eyeY,float touch,float pull,float linked,float busy,float wave,V base,float fx=2,float sidePull=0,float pet=0,float blinkNow=0,float wink=0,float bow=0,float victory=0,float error=0,float skyTime=-1){
     glViewport(0,0,w,h);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-    float unit=min(w/3.38f,h/3.94f);
-    float jump=touch*.101f+.026f*pet;
+    float unit=min(w/3.42f,h/4.14f);
+    float jump=touch*.131f+.026f*pet+.064f*sin(t*2.48f)-.056f;
     auto mode=[&](GLuint p){
         glUseProgram(p);glUniform2f(glGetUniformLocation(p,"view"),unit*2.f/w,unit*2.f/h);
         glUniform1f(glGetUniformLocation(p,"mood"),linked);
@@ -101,7 +106,7 @@ struct Studio{
     float breath=sin(t*2.7f),twist=sin(t*3.1f);
     float snug=sat(pull*.76f+linked*.18f+busy*(.51f+.096f*twist));
     Frame root=Frame{}.shift({0,jump,0}).ry(yaw).rz(-sin(yaw)*.034f+.04f*wave);
-    Frame chest=root.shift({0,-1.29f,0}).scale(1,1+breath*.017f+touch*.016f,1).shift({0,1.29f,0});
+    Frame chest=root.shift({0,-1.29f,0}).scale(1,1+breath*.032f+touch*.016f,1).shift({0,1.29f,0});
     auto alignHead=[&](Frame base){return base.shift({0,.472f,.015f}).rz(tilt+.119f*wave+.029f*twist+.04f*busy-.021f+.149f*pet*eyeX)
         .ry(.081f*eyeX+.12f*busy*twist).rx(eyeY*-.078f+.12f*snug+.21f*bow-.09f*touch);};
     Frame head=alignHead(chest), collar=alignHead(Frame{});
@@ -117,8 +122,14 @@ struct Studio{
     auto badge=pocket.shift({0,-.013f,.139f});
     draw(orb,badge.scale(.119f,.119f,.027f),cream,7);
     draw(ring,badge.scale(.115f,.115f,.067f),{.97f,.57f,.228f},5);
-    for(float side:{-1.f,1.f})
-        draw(foot,root.shift({side*.525f,-1.165f,.542f}).rz(-side*.28f).scale(.352f,.321f,.369f),fur,2);
+    for(float side:{-1.f,1.f}){
+        auto boot=root.shift({side*.521f,-1.168f+.029f*sin(t*2.5f+side),.54f}).rz(-side*.33f+.051f*twist);
+        draw(foot,boot.scale(.309f,.357f,.351f),fur,2);
+        V pad{.293f,.199f,.202f};
+        draw(orb,boot.shift({0,-.067f,.328f}).scale(.135f,.102f,.038f),pad,2);
+        for(int toe=-1;toe<=1;toe++)
+            draw(orb,boot.shift({.113f*toe,.102f-.039f*abs(toe),.316f}).rz(-toe*.3f).scale(.045f,.059f,.028f),pad,2);
+    }
 
     draw(sleeve,head.shift({0,-.19f,-.187f}).scale(.969f,.734f,.668f),red);
     draw(face,head.shift({0,-.013f,.04f}).scale(.906f,.767f,.705f),fur,2);
@@ -126,14 +137,21 @@ struct Studio{
     float blinking=max(pet,blinkNow);
     for(float side:{-1.f,1.f}){
       float blink=max(blinking,side>0?wink:0.f);
+      if(blink>.84f){
+        for(int j=-4;j<=4;j++){
+            bead(head,{side*(.244f-.093f*snug)+j*.042f,-.075f-.042f*snug+.0027f*j*j,.774f},
+                {.033f,.014f,.025f},{.875f,.72f,.65f},0);
+        }
+      }else{
       Frame eye=head.shift({side*(.244f-.093f*snug),-.044f-.042f*snug,.76f})
         .rz(side*(-.235f*error+.116f*victory)).ry(side*.163f).scale(1-.372f*snug,(1-.452f*snug-.25f*victory+.07f*touch)*(1-.946f*blink),1-.251f*snug);
       draw(orb,eye.shift({0,0,-.051f}).scale(.228f,.255f,.16f),{.054f,.032f,.037f},0);
-      draw(orb,eye.scale(.21f,.239f,.183f),{1,.932f,.815f},0);
+      draw(orb,eye.scale(.218f,.249f,.183f),{1,.932f,.815f},0);
       Frame iris=eye.ry(eyeX*.36f-side*.296f).rx(-.08f-eyeY*.38f).shift({0,0,.165f});
-      draw(orb,iris.scale(.102f,.121f,.05f),{.063f,.045f,.059f},3);
-      bead(iris,{-.032f,.05f,.046f},{.025f,.025f,.009f},{1,.994f,.95f},4);
-      bead(iris,{.038f,.006f,.049f},{.01f,.009f,.005f},{.84f,.81f,.82f},4);
+      draw(orb,iris.scale(.128f,.146f,.053f),{.063f,.045f,.059f},3);
+      bead(iris,{-.032f,.05f,.046f},{.034f,.034f,.012f},{1,.994f,.95f},4);
+      bead(iris,{.038f,.006f,.049f},{.014f,.014f,.006f},{.84f,.81f,.82f},4);
+      }
       // Both ends of the arm are constrained. The eyelet follows the same morph as the fabric.
       auto vertex=hoodPoint(side*.161f,.293f);
       V pos=vertex.p+vertex.delta*snug;
@@ -146,8 +164,8 @@ struct Studio{
       float hi=side>0?wave:0;
       float tug=sat(.96f*pull*(1.f-.81f*max(0.f,-side*sidePull))+.77f*busy+.32f*linked);
       float gripX=.294f+.578f*tug+.031f*twist;
-      V grip{side*gripX,-.446f+.149f*tug-.16f*pull*max(0.f,side*sidePull)+.031f*breath,1.055f-.065f*tug};
-      V paw=mix(grip,V{side*(1.106f+.107f*sin(t*16)),.35f+.053f*breath,.702f},hi);
+      V grip{side*gripX,-.446f+.149f*tug-.16f*pull*max(0.f,side*sidePull)+.048f*breath+.037f*sin(t*2.49f+side*1.86f),1.055f-.065f*tug};
+      V paw=mix(grip,V{side*(1.106f+.151f*sin(t*10)),.35f+.053f*breath,.702f},hi);
       V elbow={side*(.76f+.182f*tug+.09f*hi),-.48f+.215f*hi,.43f};
       V axis=(elbow-paw).unit();
       V across=axis.cross({0,1,0}).unit();
@@ -192,8 +210,8 @@ struct Studio{
 };
 }
 #ifdef __ANDROID__
-extern "C" JNIEXPORT jlong JNICALL Java_io_woomi_vpn_Theatre_initScene(JNIEnv*,jobject){
- return reinterpret_cast<jlong>(new Studio);
+extern "C" JNIEXPORT jlong JNICALL Java_io_woomi_vpn_Theatre_initScene(JNIEnv* env,jobject,jobject manager){
+ return reinterpret_cast<jlong>(new Studio(manager?AAssetManager_fromJava(env,manager):nullptr));
 }
 extern "C" JNIEXPORT void JNICALL Java_io_woomi_vpn_Theatre_destroyScene(JNIEnv*,jobject,jlong id){ delete reinterpret_cast<Studio*>(id); }
 extern "C" JNIEXPORT void JNICALL Java_io_woomi_vpn_Theatre_frame(JNIEnv* env,jobject,jlong id,jint w,jint h,jfloatArray args){

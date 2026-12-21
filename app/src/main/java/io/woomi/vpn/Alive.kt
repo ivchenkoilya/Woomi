@@ -23,9 +23,9 @@ class Alive(private val random: Random = Random.Default) {
     private var t=0f
     private var last=Phase.OFF
     private var changed=0f
-    private var lookAt=1.8f
-    private var blinkAt=4+random.nextFloat()*4
-    private var waveAt=14+random.nextFloat()*21
+    private var lookAt=.69f
+    private var blinkAt=1.2f+random.nextFloat()*.7f
+    private var waveAt=2.4f+random.nextFloat()*1.2f
     private var gx=0f
     private var gy=0f
     private var variant=0f
@@ -48,35 +48,35 @@ class Alive(private val random: Random = Random.Default) {
         val failed=state==Mood.ERROR
         val busy=state==Mood.CONNECTING
         if(t>=lookAt){
-            lookAt=t+1.9f+random.nextFloat()*4.8f
-            gx=(random.nextFloat()-.5f)*1.32f;gy=(random.nextFloat()-.5f)*.76f
+            lookAt=t+1.7f+random.nextFloat()*3.1f
+            gx=(random.nextFloat()-.5f)*1.32f;gy=(random.nextFloat()-.5f)*.89f
         }
-        if(t>blinkAt+.2f)blinkAt=t+4+random.nextFloat()*3.8f
-        if(t>waveAt+2)waveAt=t+16+random.nextFloat()*31
+        if(t>=blinkAt+.34f)blinkAt=t+3.8f+random.nextFloat()*3.55f
+        if(t>waveAt+2)waveAt=t+9+random.nextFloat()*14
         fun pulse(time:Float,span:Float)=if(time>0 && time<span)sin(time*PI.toFloat()/span) else 0f
         fun follow(i:Int,target:Float,k:Float=6f){
             a[i]+= (target-a[i])*(if(amount==0f)1f else 1-exp(-dt*k))
         }
-        val breath=t*.65f+.16f*sin(t*.61f+offset)
+        val breath=t*.84f+.20f*sin(t*.61f+offset)
         val glance=when {focus->x;worried->sin(age*(2.9f+variant));busy->gx*.32f;else->gx}
         val bow=when {sleep->1f;failed->.62f+variant*.2f;else->0f}
         a[0]=breath
-        follow(1,(glance*.22f+.064f*sin(t*.77f+offset))*amount,2.5f)
-        follow(2,(lean+.042f*sin(t*.81f)+if(focus)(variant-.5f)*.43f else 0f)*amount)
+        follow(1,(glance*.26f+.118f*sin(t*1.21f+offset))*amount,2.5f)
+        follow(2,(lean+.079f*sin(t*1.48f)+.029f*cos(t*.71f)+if(focus)(variant-.5f)*.43f else 0f)*amount)
         follow(3,glance*amount,10f)
         follow(4,(when{focus->y+.3f;busy->-.36f;win->.42f;else->gy-bow*.62f})*amount,8f)
-        a[5]=amount*when {win->pulse(age-.12f,.68f)*(1.2f+variant*.45f);focus->pulse(tap,.57f);else->0f}
+        a[5]=amount*when {win->pulse(age-.12f,.68f)*(1.2f+variant*.45f);focus->1.46f*pulse(tap,.62f);else->0f}
         follow(6,if(busy).12f+.08f*sin(t*3) else 0f)
         follow(7,when {phase==Phase.ONLINE->1f;worried->.21f;else->0f},3.8f)
         follow(8,if(busy)1f else 0f,4f)
-        follow(9,amount*when {win->1f;focus && variant>.54f->.8f;idle->.72f*pulse(t-waveAt,1.8f);else->0f})
+        follow(9,amount*when {win->1f;focus && variant>.54f->.8f;idle->.95f*pulse(t-waveAt,2.05f);else->0f})
         a[14]=0f
         follow(15,if(sleep)1f else 0f,3f)
-        a[16]=pulse(t-blinkAt,.19f)*amount
+        a[16]=min(1f,pulse(t-blinkAt,.33f)*1.52f)*amount
         a[17]=if(focus && variant<=.54f)pulse(tap-.51f,.31f)*amount else 0f
         follow(18,bow)
         follow(19,if(win)amount else 0f)
         follow(20,if(failed)1f else 0f)
-        if(background)a[21]+=dt*amount*.50f
+        if(background)a[21]+=dt*amount*1.16f
     }
 }

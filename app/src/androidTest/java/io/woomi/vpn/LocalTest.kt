@@ -32,6 +32,12 @@ class LocalTest {
         """
                 .trimIndent()
         val v = ctx.vault
+        v.saveLocal("local@example.test")
+        assertEquals("local@example.test",v.localAddress())
+        assertFalse(v.str("local.address").contains("example.test"))
+        assertNull(v.identity())
+        v.saveLocal("")
+        assertTrue(v.localAddress().isEmpty())
         val fakeUrl="https://billing.example.org/r/test-only"
         val tlsKey="vless://00112233-4455-4677-8899-aabbccddeeff@9.9.9.9:443?security=tls&type=ws&host=edge.example.org&path=%2Fa#Paris"
         val realityKey=tlsKey.replace("type=ws","type=tcp&flow=xtls-rprx-vision").replace("security=tls","security=reality&pbk="+"a".repeat(43)).replace("Paris","Oslo")
@@ -57,7 +63,7 @@ class LocalTest {
         Thread.sleep(2500)
         check(VpnService.prepare(ctx) == null) { "No emulator consent" }
         v.put("disclosure", true)
-        v.put("fx",0)
+        v.put("fx",2)
         v.put("mode", 1)
         v.put("apps", setOf("com.android.shell"))
         ctx.startActivity(

@@ -39,6 +39,7 @@ enum class Page {
 
 class Model(app: Application) : AndroidViewModel(app) {
     val v = app.vault
+    var welcoming by mutableStateOf(!v.yes("welcomed") && v.str("id.v1").isBlank() && v.selected()==null)
     var privateProfile by mutableStateOf(true)
     var page by mutableStateOf(Page.HOME)
     var importBook by mutableStateOf(false)
@@ -326,7 +327,14 @@ class MainActivity : ComponentActivity() {
     fun connect() {
         val v = vault
         if (v.selected() == null) {
-            vm.show(Page.NODES)
+            if (!BuildConfig.PERSONAL || v.list().isNotEmpty() || v.set("subs").isNotEmpty()) {
+                vm.show(Page.NODES)
+                return
+            }
+            // Never fall back to third-party relays when a personal profile exists.
+            v.put("selected","pool-auto")
+            v.put("best",false)
+            vm.confirm="consent"
             return
         }
         if (v.num("mode") == 1 && v.set("apps").isEmpty()) {
