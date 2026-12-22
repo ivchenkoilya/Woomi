@@ -311,11 +311,11 @@ fun Confirm(s: Live) {
     val text =
         when (what) {
             "consent" -> if (v.selected()?.imported==true)
-                t("Выбранные приложения будут использовать сервер твоего провайдера. Проверка соединения и DNS используют Google и Cloudflare. Проверяем адрес выхода через ipify.",
-                  "Selected apps use your subscription provider. Checks and DNS use Google and Cloudflare. Exit checks use ipify.")
+                t("Выбранные приложения будут использовать сервер твоего провайдера. Проверка соединения и DNS используют Google и Cloudflare. Проверяем адрес выхода через ipify или Cloudflare.",
+                  "Selected apps use your subscription provider. Checks and DNS use Google and Cloudflare. Exit checks use ipify or Cloudflare.")
                 else t(
-                    "WOOMI направит выбранный трафик через твой сервер WireGuard. В режиме «Все» это весь интернет-трафик, кроме явных исключений. Для проверки через VPN отправляем HTTPS-запросы Google или Cloudflare. Адрес выхода проверяем через ipify.",
-                    "WOOMI routes selected traffic through your WireGuard provider. All mode routes internet traffic except explicit exclusions. Checks use Google or Cloudflare HTTPS over the VPN. Exit checks use ipify.",
+                    "WOOMI направит выбранный трафик через твой сервер WireGuard. В режиме «Все» это весь интернет-трафик, кроме явных исключений. Для проверки через VPN отправляем HTTPS-запросы Google или Cloudflare. Адрес выхода проверяем через ipify или Cloudflare.",
+                    "WOOMI routes selected traffic through your WireGuard provider. All mode routes internet traffic except explicit exclusions. Checks use Google or Cloudflare HTTPS over the VPN. Exit checks use ipify or Cloudflare.",
                 )
             "wipe" ->
                 t(
@@ -424,9 +424,18 @@ fun Home(s: Live, rev: Int) {
     val m = a.vm
     val v = m.v
     val p = v.selected()
+    val free = p?.host==HELSINKI || p==null
+    val signed=v.signedIn()
+    LaunchedEffect(signed,p?.id) {
+        if(signed && (p==null || p.id==FREE_ID) && !s.phase.busy()){
+            if(p==null){v.put("best",false);v.put("selected",FREE_ID)}
+            m.prepareFree()
+        }
+        if(free && !m.measured)m.measure()
+    }
     val active = s.phase.busy()
     val on = s.phase==Phase.ONLINE
-    val waiting = s.phase in listOf(Phase.STARTING,Phase.CHECKING,Phase.LOST,Phase.WAITING)
+    val waiting = m.preparing || s.phase in listOf(Phase.STARTING,Phase.CHECKING,Phase.LOST,Phase.WAITING)
     val tint = when { on->if(fg==Ink) Color(0xFF037966) else Color(0xFF65DFC0); s.phase==Phase.FAILED->MaterialTheme.colorScheme.error;else->accent }
     val cap=LocalView.current
     val sounds=LocalSounds.current
@@ -435,7 +444,7 @@ fun Home(s: Live, rev: Int) {
         while (s.resumeAt>0) {tick=System.currentTimeMillis();delay(1000)}
     }
     var totals by remember(s.phase) { mutableStateOf(false) }
-    val sub = when(s.phase) {
+    val sub = if(m.preparing)t("Получаю доступ для телефона","Registering this phone") else when(s.phase) {
         Phase.ONLINE -> elapsed((SystemClock.elapsedRealtime()-s.since).coerceAtLeast(0)/1000)
         Phase.STARTING -> t("Открываю туннель","Starting tunnel")
         Phase.STOPPING -> t("Закрываю туннель","Closing tunnel")
@@ -447,6 +456,11 @@ fun Home(s: Live, rev: Int) {
             "resolve"->t("Не найден адрес узла. Обнови подписку или смени сеть","Host unavailable. Refresh subscription or switch networks")
             "provider"->t("Узел подписки не прошёл проверку. Выбери другой в списке","Subscription server failed verification. Choose another")
             "expired"->t("Доступ истёк. Обнови профиль WOOMI","Access expired. Refresh your WOOMI profile")
+            "handshake"->t("Нет ответа WireGuard. Проверь UDP или смени сеть","No WireGuard response. Check UDP or try another network")
+            "route"->t("Android не подтвердил маршруты или DNS туннеля","VPN routes or DNS not confirmed by Android")
+            "dns"->t("DNS внутри VPN не отвечает","VPN DNS did not respond")
+            "exit"->t("Не удалось подтвердить внешний IP","Could not verify the exit IP")
+            "traffic"->t("Нет двустороннего трафика в туннеле","No two-way tunnel traffic")
             "timeout"->t("Не подтверждены DNS, адрес выхода или ответ сервера. Проверь профиль.","DNS, exit address or HTTPS check failed. Check the profile.")
             "network"->t("Проверь настройки сети","Check your network settings")
             else->t("Проверь профиль и сеть","Check your profile and network")
@@ -502,21 +516,22 @@ fun Home(s: Live, rev: Int) {
             }
             Pet(s,Modifier.fillMaxWidth().weight(1f))
             Column(Modifier.fillMaxWidth().padding(horizontal=inset),verticalArrangement=Arrangement.spacedBy(if(compact)11.dp else 16.dp)){
-                val name=p?.name ?: t("Выбрать сервер","Select server")
+                val name=if(free)v.finland() else p?.name.orEmpty()
                 Row(Modifier.fillMaxWidth().relayGlass(on).clickable{m.show(Page.NODES)}
                     .padding(if(compact)11.dp else 14.dp,if(compact)9.dp else 12.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    if(p==null)AutoBolt(on) else ServerMark(name)
+                    ServerMark(name)
                     Column(Modifier.weight(1f)){
                         Fit(placeTitle(name),17)
                         Fit(when{
+                            free->v.helsinki()+"  ·  "+if(p==null || p.id==FREE_ID)"WOOMI FREE" else "WireGuard"
                             p?.imported==true->v.str("subProtocol")+"  ·  "+t("Мой сервер","My server")
                             s.relay.isNotBlank()->s.relay+"  ·  "+s.protocol
-                            p==null->t("WOOMI или свой сервер","WOOMI or your own server")
                             else->"WireGuard"
                         },13,color=Iris,heavy=false,min=10)
                     }
-                    if(on && s.time!=null)ResponseTime(s.time)
+                    if(free && m.ping!=null)ResponseTime(m.ping!!)
+                    else if(on && s.time!=null)ResponseTime(s.time)
                     Box(Modifier.size(29.dp).background(Iris.copy(.095f),CircleShape),contentAlignment=Alignment.Center){
                         Icon(Icons.Rounded.ChevronRight,null,Modifier.size(21.dp),tint=fg)
                     }

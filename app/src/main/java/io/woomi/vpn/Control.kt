@@ -268,6 +268,8 @@ class Control : VpnService() {
         var last = now
         var next = 0L
         var good = 0L
+        var issue = "timeout"
+        var failure = java.util.concurrent.atomic.AtomicReference("timeout")
         val dns = conf.`interface`.dnsServers.toSet()
         var path = physical().toSet()
         var net: Network? = null
@@ -324,12 +326,17 @@ class Control : VpnService() {
                 } else {
                     good = 0
                     s=s.copy(ip="",time=null)
-                    next = tick + 4000
+                    issue=if(result!=null)"traffic" else failure.get()
+                    next = tick + if(hadPeer) 2500 else 650
                 }
             }
             if (current != null && !p.partial && proof == null && tick >= next) {
                 window = ProbeWindow(rx,tx,tick)
-                proof = scope.async(Dispatchers.IO) { cm.verify(current,dns) }
+                val reason=java.util.concurrent.atomic.AtomicReference("timeout")
+                failure=reason
+                proof = scope.async(Dispatchers.IO) {
+                    cm.verify(current,dns,if(p.id==FREE_ID)HELSINKI else null){reason.set(it)}
+                }
             }
             val phase =
                 when {
@@ -344,11 +351,16 @@ class Control : VpnService() {
                         hs > 0 &&
                         current != null &&
                         System.currentTimeMillis() - hs in 0..180000 -> Phase.LIMITED
-                    !hadPeer && tick - now < 26000 -> Phase.CHECKING
+                    !hadPeer && tick - now < 18000 -> Phase.CHECKING
                     else -> Phase.LOST
                 }
-            if (phase == Phase.LOST && (!v.yes("retry", true) || !hadPeer && tick-now>65000)) {
-                finish("timeout")
+            if (phase == Phase.LOST && (!v.yes("retry", true) || !hadPeer && tick-now>28000)) {
+                finish(when {
+                    current==null -> "route"
+                    hs==0L -> "handshake"
+                    rx==0L || tx==0L -> "traffic"
+                    else -> issue
+                })
                 return
             }
             s =
@@ -366,7 +378,7 @@ class Control : VpnService() {
             samples.value = (samples.value + (s.down to s.up)).takeLast(60)
             publish(s)
             last = tick
-            delay(1000)
+            delay(if(!hadPeer && tick-now<5000)180 else 1000)
         }
     }
 

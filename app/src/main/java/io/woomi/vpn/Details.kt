@@ -135,7 +135,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Частые вопросы","FAQ")){a.url("$SITE/#faq")}
                             Cell(t("Обратная связь","Contact support")){a.url("https://github.com/ivchenkoilya/Woomi/issues")}
                             Cell(t("Код и лицензии","Source and licenses")){a.url("https://github.com/ivchenkoilya/Woomi/blob/main/LICENSES.md")}
-                            Info("WOOMI VPN   ·   2.0.4   /   ALIVE EDITION")
+                            Info("WOOMI VPN   ·   2.0.5   /   ALIVE EDITION")
                         }
                         Page.PROFILE -> {
                             Account()
@@ -152,7 +152,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Исходный код и лицензии", "Source & licenses")) {
                                 a.url("https://github.com/ivchenkoilya/Woomi")
                             }
-                            Info("2.0.4   ·   ALIVE EDITION")
+                            Info("2.0.5   ·   ALIVE EDITION")
                         }
                         Page.NETWORK -> Network(enabled)
                         Page.SAFETY -> {
@@ -309,7 +309,7 @@ fun Nodes(enabled: Boolean) {
     var q by remember { mutableStateOf("") }
     var order by remember { mutableIntStateOf(0) }
     val recent=v.visits().map{it.id}.distinct()
-    val profiles = v.list().sortedBy{recent.indexOf(it.id).let{i->if(i<0)Int.MAX_VALUE else i}}
+    val profiles = v.list().map{ if(it.host==HELSINKI && it.name==it.host)it.copy(name=countryFlag("FI")+" "+v.finland()+" · "+v.helsinki()) else it }.sortedBy{recent.indexOf(it.id).let{i->if(i<0)Int.MAX_VALUE else i}}
     val fav = v.set("fav")
     val times = profiles.associate { it.id to v.num("rtt" + it.id, -1) }.filterValues { it >= 0 }
     val best = fastest(profiles, times)

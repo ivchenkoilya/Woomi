@@ -10,16 +10,16 @@ android {
         applicationId = "io.woomi.vpn"
         minSdk = 30
         targetSdk = 36
-        versionCode = 12
+        versionCode = 13
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionName = "2.0.4"
+        versionName = "2.0.5"
         ndk { abiFilters += listOf("arm64-v8a","x86_64") }
     }
     flavorDimensions += "channel"
     productFlavors {
         create("personal") {
             dimension = "channel"
-            applicationIdSuffix = ".alive204"
+            applicationIdSuffix = ".alive205"
             buildConfigField("boolean","PERSONAL","true")
         }
         create("commercial") {

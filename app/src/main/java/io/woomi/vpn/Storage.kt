@@ -74,7 +74,10 @@ class Vault(private val context: Context) {
 
     @Synchronized fun identity(value: JSONObject?) {
         val edit = disk.edit()
-        if (value == null) edit.remove("id.v1")
+        if (value == null) {
+            edit.remove("id.v1").remove("wg$FREE_ID").remove("until-$FREE_ID").remove("device.key")
+            if(str("selected")==FREE_ID)edit.remove("selected")
+        }
         else edit.remove("local.address").putString("id.v1", seal("id.v1",value.toString()))
         check(edit.commit())
         version.update { it+1 }
@@ -130,6 +133,8 @@ class Vault(private val context: Context) {
 
     fun selected():Profile? {
         val id=str("selected")
+        if(id==FREE_ID && signedIn())
+            return Profile(id,finland()+" · "+helsinki(),HELSINKI,0,false)
         if(BuildConfig.PERSONAL && id.startsWith("sub-") && id.substringBeforeLast('-') in set("subs"))
             return Profile(id,str("subTitle","VPN"),"",0,false)
         return list().find { it.id == id }
@@ -176,7 +181,15 @@ class Vault(private val context: Context) {
         }
         return com.wireguard.crypto.KeyPair(com.wireguard.crypto.Key.fromBase64(open("device.key")))
     }
-    fun validLease(id:String)=str("until-"+id).let{it.isBlank() || java.time.Instant.parse(it).isAfter(java.time.Instant.now())}
+    @Synchronized fun saveFree(raw:String,until:String,device:String){
+        check(identity()?.getJSONObject("profile")?.getString("device")==device)
+        check(disk.edit().putString("wg$FREE_ID",seal("wg$FREE_ID",parseWG(raw).toWgQuickString()))
+            .putString("until-$FREE_ID",until).commit())
+        version.update{it+1}
+    }
+    fun freeReady(margin:Long=0)=signedIn() && disk.contains("wg$FREE_ID") &&
+        runCatching { java.time.Instant.parse(str("until-$FREE_ID")).isAfter(java.time.Instant.now().plusSeconds(margin)) }.getOrDefault(false)
+    fun validLease(id:String)=if(id==FREE_ID)freeReady() else str("until-"+id).let{it.isBlank() || java.time.Instant.parse(it).isAfter(java.time.Instant.now())}
     fun config(id: String):Config {
         check(validLease(id))
         return parseWG(open("wg$id"))

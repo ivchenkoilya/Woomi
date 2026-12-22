@@ -39,7 +39,7 @@ import org.json.*
 
 const val SITE="https://woomi-aura.vercel.app"
 private const val API="https://zxwdodxtyineutmmwqfo.supabase.co/functions/v1/woomi-id"
-private class IdError(val code:String):Exception()
+internal class IdError(val code:String):Exception()
 private fun call(op:String,data:JSONObject=JSONObject(),token:String=""):JSONObject{
     val c=URL(API).openConnection(java.net.Proxy.NO_PROXY) as HttpsURLConnection
     try{
@@ -60,7 +60,7 @@ private fun call(op:String,data:JSONObject=JSONObject(),token:String=""):JSONObj
     }finally{c.disconnect()}
 }
 private val idLock=Mutex()
-private suspend fun Vault.account(op:String,data:JSONObject=JSONObject()):JSONObject=withContext(Dispatchers.IO){
+internal suspend fun Vault.account(op:String,data:JSONObject=JSONObject()):JSONObject=withContext(Dispatchers.IO){
     idLock.withLock {
         if(op=="send"||op=="catalog")return@withLock call(op,data)
         if(op=="verify"){
@@ -76,6 +76,7 @@ private suspend fun Vault.account(op:String,data:JSONObject=JSONObject()):JSONOb
                 for(k in fresh.keys())session.put(k,fresh.get(k))
                 identity(session)
             }
+            if(op=="free")return@withLock fleetCall("woomi_free",data,session.getString("access"))
             val r=call(op,data,session.getString("access"))
             when(op){
                 "global","local","delete"->{ identity(null);r }
@@ -185,7 +186,8 @@ fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
                     else->{profile=r;success=op=="verify";code=""
                         if(success){
                             address="";sent=false;code="";next=0L;v.put("resend","0")
-                            if(welcome){delay(1250);enter()}
+                            if(v.selected()==null)a.vm.prepareFree()
+                            if(welcome){delay(650);enter()}
                         }
                     }
                 }
@@ -340,6 +342,7 @@ fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
 fun ManagedServers(enabled:Boolean,query:String){
     val a=LocalHost.current
     val v=a.vault
+    val m=a.vm
     var result by remember{mutableStateOf<JSONObject?>(null)}
     var refresh by remember{mutableIntStateOf(0)}
     var error by remember{mutableStateOf("")}
@@ -347,10 +350,14 @@ fun ManagedServers(enabled:Boolean,query:String){
     val scope=rememberCoroutineScope()
     LaunchedEffect(refresh){
         working=true
-        runCatching{v.account("catalog")}.onSuccess{result=it;error=""}.onFailure{error=v.t("Каталог временно недоступен","Catalog unavailable")}
+        m.measure()
+        runCatching{withContext(Dispatchers.IO){fleetCall("woomi_nodes",JSONObject())}}
+            .recoverCatching{v.account("catalog")}.onSuccess{result=it;error=""}.onFailure{result=null}
         working=false
     }
-    val nodes=result?.rows("servers").orEmpty()
+    val all=result?.rows("servers").orEmpty()
+    val primary=all.find{it.optString("endpoint")==HELSINKI || it.optString("country")=="FI" && it.optString("city")=="Helsinki"}
+    val nodes=all.filter{it!=primary}
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Text(t("Серверы WOOMI","WOOMI servers"),Modifier.weight(1f),fontFamily=Heavy,fontSize=20.sp)
         IconButton({refresh++},enabled=!working){Icon(Icons.Rounded.Refresh,t("Обновить","Refresh"),tint=accent)}
@@ -358,7 +365,37 @@ fun ManagedServers(enabled:Boolean,query:String){
     when {
         working -> LinearProgressIndicator(Modifier.fillMaxWidth())
         error.isNotEmpty() -> Info(error)
-        nodes.isEmpty() -> Info(t("В каталоге пока нет серверов","No servers in the catalog yet"))
+    }
+    if(("Хельсинки Финляндия Helsinki Finland FI "+HELSINKI).contains(query,true)){
+        val selected=v.selected()?.id==FREE_ID || v.selected()==null
+        Row(Modifier.fillMaxWidth().glass(20).clickable(enabled=enabled){
+            if(!v.signedIn())m.show(Page.PROFILE)
+            else {
+                v.put("best",false);v.put("selected",FREE_ID)
+                m.prepareFree();m.show(Page.HOME)
+            }
+        }.padding(horizontal=14.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            ServerMark(v.finland(),37.dp)
+            Column(Modifier.weight(1f)){
+                Fit(v.finland(),17)
+                Fit(v.helsinki()+" · FREE",13,color=Iris,heavy=false,min=10)
+            }
+            m.ping?.let{ResponseTime(it)}
+            Icon(if(selected)Icons.Rounded.CheckCircle else Icons.Rounded.ChevronRight,null,tint=if(selected)Good else soft)
+        }
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Text(when{
+                !v.signedIn()->t("Войти в WOOMI ID","Sign in to WOOMI ID")
+                primary?.optBoolean("available")==true->"WireGuard · UDP"
+                v.freeReady()->t("Доступ сохранён","Access saved")
+                working->t("Обновляю","Refreshing")
+                else->t("Нет подтверждения от сервера","Server not confirmed")
+            },Modifier.weight(1f).padding(start=6.dp),color=soft,fontSize=13.sp)
+            TextButton({m.measure()},enabled=enabled && !m.measuring){
+                Text(if(m.measuring)t("Измеряю…","Measuring…") else if(m.measured && m.ping==null)t("Нет ответа · Ещё","No ping · Retry") else t("Проверить пинг","Check ping"))
+            }
+        }
     }
     val visible=nodes.filter{ n->
         val code=n.optString("country")
@@ -391,7 +428,7 @@ fun ManagedServers(enabled:Boolean,query:String){
             }
         }
     }
-    if(nodes.isNotEmpty() || v.str("id.v1").isNotBlank()){
+    if(nodes.isNotEmpty()){
         var key by remember{mutableStateOf("")}
         TextButton({scope.launch{key=withContext(Dispatchers.IO){v.managedKey().publicKey.toBase64()}}}){Text(t("Открытый ключ устройства","Device public key"))}
         if(key!="")androidx.compose.foundation.text.selection.SelectionContainer{Text(key)}

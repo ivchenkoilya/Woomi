@@ -47,7 +47,8 @@ fun configured(c: Config, v: Vault, pkg: String): Config {
     if (complete && dns.isEmpty()) b.addDnsServer(InetAddresses.parse("1.1.1.1"))
     else b.addDnsServers(dns)
     if (v.str("dns").isEmpty()) b.addDnsSearchDomains(i.dnsSearchDomains)
-    val mtu = v.str("mtu").toIntOrNull() ?: i.mtu.orElse(0)
+    val own = c.peers.singleOrNull()?.endpoint?.orElse(null)?.host == HELSINKI
+    val mtu = v.str("mtu").toIntOrNull() ?: if(own)1280 else i.mtu.orElse(0)
     if (mtu > 0) b.setMtu(mtu)
     val apps = v.set("apps") - pkg
     when (v.num("mode")) {

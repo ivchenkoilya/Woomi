@@ -9,7 +9,7 @@ import java.net.InetAddress
 import java.net.Proxy
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.*
 
 data class Proof(val ip: String, val ms: Int)
 
@@ -28,15 +28,16 @@ private fun fetch(n: Network, host: String, path: String, address: Boolean): Str
             return ""
         }
         check(c.responseCode == 200)
-        val ip = c.inputStream.bufferedReader().use { r ->
+        val body = c.inputStream.bufferedReader().use { r ->
             buildString {
-                repeat(65) {
+                repeat(if(path.isEmpty())65 else 2048) {
                     val x = r.read()
                     if (x < 0) return@buildString
                     append(x.toChar())
                 }
             }.trim()
         }
+        val ip = if(path.isEmpty()) body else body.lineSequence().first{it.startsWith("ip=")}.substring(3).trim()
         val parsed = InetAddresses.parseNumericAddress(ip)
         check(parsed is java.net.Inet4Address && !parsed.isSiteLocalAddress && !parsed.isAnyLocalAddress &&
             !parsed.isLoopbackAddress && !parsed.isLinkLocalAddress && !parsed.isMulticastAddress)
@@ -55,20 +56,40 @@ internal fun ConnectivityManager.routeOk(n: Network, dns: Set<InetAddress>, targ
     }
 }
 
-internal suspend fun ConnectivityManager.verify(n: Network, dns: Set<InetAddress>): Proof? {
-    return try {
-        val start = SystemClock.elapsedRealtime()
-        check(routeOk(n,dns,n.getAllByName("api.ipify.org").toList()))
-        val exit = fetch(n,"api.ipify.org","",true)
-        val latency = (SystemClock.elapsedRealtime()-start).toInt()
-        delay(850)
-        val stable = listOf("connectivitycheck.gstatic.com","cp.cloudflare.com").any { host ->
-            runCatching {
-                check(routeOk(n,dns,n.getAllByName(host).toList()))
-                fetch(n,host,"generate_204",false)
-            }.isSuccess
+// The two HTTPS checks are independent and run concurrently. Each has a fallback.
+// An HTTP error, unexpected exit or missing route never counts as a successful probe.
+internal suspend fun ConnectivityManager.verify(
+    n: Network, dns:Set<InetAddress>, expected:String?=null, failed:(String)->Unit={}
+):Proof? = coroutineScope {
+    if(!routeOk(n,dns)){failed("route");return@coroutineScope null}
+    val start=SystemClock.elapsedRealtime()
+    val resolved=java.util.concurrent.atomic.AtomicBoolean()
+    suspend fun probe(address:Boolean):String? {
+        val sources=if(address) listOf("api.ipify.org" to "", "www.cloudflare.com" to "cdn-cgi/trace")
+                    else listOf("connectivitycheck.gstatic.com" to "generate_204","cp.cloudflare.com" to "generate_204")
+        for((host,path) in sources){
+            currentCoroutineContext().ensureActive()
+            try {
+                val ips=n.getAllByName(host).toList()
+                if(ips.isEmpty() || !routeOk(n,dns,ips))continue
+                resolved.set(true)
+                val result=fetch(n,host,path,address)
+                if(!address || expected==null || result==expected)return result
+            } catch(e:CancellationException){throw e}
+              catch(_:Exception){ /* try the other origin over this same network */ }
         }
-        if (stable && routeOk(n,dns)) Proof(exit,latency) else null
-    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-      catch (_: Exception) { null }
+        return null
+    }
+    val internet=async(Dispatchers.IO){probe(false)}
+    val exit=probe(true)
+    val ms=(SystemClock.elapsedRealtime()-start).toInt()
+    val stable=internet.await()!=null
+    when {
+        !routeOk(n,dns)->failed("route")
+        !resolved.get()->failed("dns")
+        exit==null->failed("exit")
+        !stable->failed("timeout")
+        else->return@coroutineScope Proof(exit,ms)
+    }
+    null
 }

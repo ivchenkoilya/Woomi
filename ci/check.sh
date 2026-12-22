@@ -1,9 +1,9 @@
 #!/bin/bash
 # Capture the installed, signed APK without any profile or traffic on screen.
 set -euo pipefail
-pkg=io.woomi.vpn.alive204
+pkg=io.woomi.vpn.alive205
 mkdir -p captures
-adb install -r WOOMI-VPN-2.0.4.apk
+adb install -r WOOMI-VPN-2.0.5.apk
 adb shell wm size 1080x2340
 adb shell wm density 420
 adb shell cmd uimode night no

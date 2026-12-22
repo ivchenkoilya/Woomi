@@ -40,6 +40,23 @@ enum class Page {
 class Model(app: Application) : AndroidViewModel(app) {
     val v = app.vault
     var welcoming by mutableStateOf(!v.yes("welcomed") && v.str("id.v1").isBlank() && v.selected()==null)
+    var freeJob:Deferred<String>?=null
+    var preparing by mutableStateOf(false)
+    var ping by mutableStateOf<Int?>(null)
+    var measuring by mutableStateOf(false)
+    var measured by mutableStateOf(false)
+    fun measure(){
+        if(measuring || state.value.phase.busy())return
+        measuring=true
+        viewModelScope.launch {
+            try { ping=pingHelsinki();measured=true }
+            finally { measuring=false }
+        }
+    }
+    fun prepareFree(force:Boolean=false):Deferred<String>{
+        freeJob?.takeIf{it.isActive}?.let{return it}
+        return viewModelScope.async { v.ensureFree(force) }.also{freeJob=it}
+    }
     var privateProfile by mutableStateOf(true)
     var page by mutableStateOf(Page.HOME)
     var importError by mutableStateOf("")
@@ -290,6 +307,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        pendingFree?.cancel()
+        vm.preparing=false
         super.onStop()
         if (!isChangingConfigurations && !picker && vault.yes("lock")) vm.unlocked = false
     }
@@ -353,9 +372,11 @@ class MainActivity : ComponentActivity() {
             )
         )
 
+    private var pendingFree:Job?=null
     private val gate = TapGate()
     fun toggle() {
         if (!gate.accept(SystemClock.elapsedRealtime()) || vm.confirm.isNotBlank()) return
+        if(vm.preparing){ pendingFree?.cancel();vm.preparing=false;return }
         when {
             state.value.phase == Phase.PAUSED -> command("restart")
             state.value.phase==Phase.STOPPING -> Unit
@@ -367,6 +388,28 @@ class MainActivity : ComponentActivity() {
 
     fun connect() {
         val v = vault
+        if(v.selected()==null && v.signedIn()){v.put("best",false);v.put("selected",FREE_ID)}
+        if(v.selected()?.id==FREE_ID && (!v.freeReady() || state.value.reason=="handshake")){
+            if(vm.preparing)return
+            vm.preparing=true
+            pendingFree=lifecycleScope.launch {
+                val result=try{vm.prepareFree(state.value.reason=="handshake").await()}finally{vm.preparing=false}
+                if(vm.page!=Page.HOME || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))return@launch
+                if(result=="ready" && v.selected()?.id==FREE_ID && v.freeReady())continueConnect()
+                else when(result){
+                    "session" -> vm.show(Page.PROFILE)
+                    "limit" -> vm.msg("Лимит устройств. Выйди из WOOMI на другом телефоне","Sign out on your other phone first")
+                    "full" -> vm.msg("Сервер заполнен","Server is full")
+                    "pending" -> vm.msg("Сервер ещё не подтвердил ключ. Повтори подключение","Device key pending. Retry shortly")
+                    else -> vm.msg("Сервер WOOMI не отвечает. Попробуй позже","WOOMI server unavailable. Try again later")
+                }
+            }
+            return
+        }
+        continueConnect()
+    }
+    private fun continueConnect(){
+        val v=vault
         if (v.selected() == null) {
             vm.show(Page.NODES)
             return

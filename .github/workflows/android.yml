@@ -29,15 +29,15 @@ jobs:
             bridge/go.sum
       - run: ./gradlew :app:testPersonalDebugUnitTest :app:assemblePersonalPreview :app:assembleCommercialDebug :app:assemblePersonalDebug :app:assemblePersonalDebugAndroidTest
       - run: |
-          cp app/build/outputs/apk/personal/preview/*.apk WOOMI-VPN-2.0.4.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose WOOMI-VPN-2.0.4.apk
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 WOOMI-VPN-2.0.4.apk
-          sha256sum WOOMI-VPN-2.0.4.apk > SHA256SUMS
+          cp app/build/outputs/apk/personal/preview/*.apk WOOMI-VPN-2.0.5.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose WOOMI-VPN-2.0.5.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 WOOMI-VPN-2.0.5.apk
+          sha256sum WOOMI-VPN-2.0.5.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: WOOMI-Android
           path: |
-            WOOMI-VPN-2.0.4.apk
+            WOOMI-VPN-2.0.5.apk
             SHA256SUMS
       - name: Prepare disposable emulator host
         run: |
@@ -81,4 +81,4 @@ jobs:
         run: |
           sha256sum --check SHA256SUMS
           zip -j WOOMI-screens.zip screens/*.png
-          gh release create "v2.0.4-alive" --target "$GITHUB_SHA" --prerelease --title "WOOMI VPN · ALIVE EDITION · 2.0.4" --notes "Android 11+ • Только серверы WOOMI и ваши профили. Удалена автозагрузка сторонних списков. Сохранён импорт ссылок, подписок, файлов и QR-кодов. Устанавливается отдельно от версии 2.0.3, профили нужно импортировать заново. Тестовая подпись." WOOMI-VPN-2.0.4.apk SHA256SUMS WOOMI-screens.zip
+          gh release create "v2.0.5-alive" --target "$GITHUB_SHA" --prerelease --title "WOOMI VPN · ALIVE EDITION · 2.0.5" --notes "Android 11+ • WOOMI FREE · Хельсинки. Доступ по WOOMI ID, замер пинга и диагностика туннеля. Устанавливается отдельно от 2.0.4. Тестовая подпись." WOOMI-VPN-2.0.5.apk SHA256SUMS WOOMI-screens.zip
