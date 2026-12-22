@@ -69,6 +69,36 @@ try{
   const fresh=await post('refresh',{refresh:session.refresh})
   assert.equal(fresh.profile.device,device)
   console.log('Registration, real OTP, resend protection, wrong code, single use and refresh passed')
+  // Isolated Supabase only. Test post-login grants, peer acknowledgment and revocation.
+  const pin=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','')+'x'
+  const key=()=>Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64')
+  const pub=key(), serverKey=key(), ownerKey=key()
+  const {sub,session_id}=JSON.parse(Buffer.from(fresh.access.split('.')[1],'base64url'))
+  const claim=client=>JSON.parse(sql(`set role authenticated;
+    set request.jwt.claims='${JSON.stringify({sub,session_id})}';
+    select public.woomi_free('${client}')`).split('\n').at(-1))
+  const sync=(installed={},credential=pin)=>JSON.parse(sql(`set role anon;
+    select public.woomi_sync('${credential}','${serverKey}','${ownerKey}','${JSON.stringify(installed)}')`).split('\n').at(-1))
+  sql(`with f as (insert into alive.servers(country,city,controlled,plan)
+       values ('FI','Helsinki',true,'FREE') returning id)
+       insert into woomi_ops.nodes(server,endpoint,fingerprint)
+       select id,'2.26.87.140',sha256(convert_to('${pin}','UTF8')) from f`)
+  assert.equal(sql("select has_function_privilege('anon','public.woomi_free(text)','execute')"),'f')
+  assert.equal(claim(pub).state,'offline')
+  assert.throws(()=>sync({},'x'.repeat(65)))
+  assert.deepEqual(sync(),{})
+  assert.equal(claim(ownerKey).state,'invalid')
+  assert.equal(claim(pub).state,'pending')
+  assert.equal(sync()['3'][0],pub)
+  assert.equal(claim(pub).state,'pending')
+  sync({'3':pub})
+  const ready=claim(pub)
+  assert.equal(ready.state,'ready')
+  assert.equal(ready.device,device)
+  assert.equal(ready.server_key,serverKey)
+  assert.equal(ready.slot,3)
+  assert.equal(claim(key()).state,'limit')
+  console.log('FREE enrollment, isolated credentials and applied peer checks passed')
   const other='second@example.test'
   await post('send',{email:other})
   const expired=await received(other)
@@ -89,5 +119,6 @@ try{
   await web('global')
   await web('profile',{},401)
   await post('profile',{},401,fresh.access)
-  console.log('Global logout passed')
+  assert.deepEqual(sync({'3':pub}),{})
+  console.log('Global logout and FREE revocation passed')
 }finally{site.close()}
