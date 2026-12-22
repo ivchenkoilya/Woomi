@@ -1,9 +1,30 @@
-<!doctype html><html lang="ru"><body style="background:#0d0b16;color:#f8f5ff;padding:30px;font:16px/1.6 Arial,sans-serif">
-<div style="max-width:480px;margin:auto;background:#181425;border:1px solid #362a56;border-radius:26px;padding:32px">
-<strong style="color:#ffb77d;letter-spacing:3px">WOOMI ID</strong>
-<h2>Добро пожаловать в WOOMI!</h2>
-<p>Используйте этот код для входа в свой аккаунт</p>
-<div style="font:bold 36px monospace;letter-spacing:7px;color:#ffb77d;padding:18px 0">{{ .Token }}</div>
-<p>Никому не сообщайте этот код.</p>
-<p style="color:#cbc1de">Если вы не запрашивали вход, проигнорируйте письмо.</p>
-</div></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Ваш код входа в WOOMI</title>
+</head>
+<body style="margin:0;padding:0;background:#0c0919;color:#fcf8ff;font-family:Arial,Helvetica,sans-serif">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">Ваш одноразовый код для WOOMI ID действует 5 минут. Никому его не сообщайте.</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#0c0919">
+<tr><td align="center" style="padding:24px 10px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#181429" style="max-width:520px;border:1px solid #403657;border-radius:26px;border-spacing:0">
+<tr><td align="center">
+<img src="https://raw.githubusercontent.com/ivchenkoilya/Woomi/main/supabase/templates/woomi-id.jpg" width="520" alt="WOOMI ID" style="display:block;width:100%;max-width:520px;height:auto;border-radius:25px 25px 0 0;border:0;font:bold 24px/56px Arial,sans-serif;color:#ffb77d">
+</td></tr>
+<tr><td align="center" style="padding:14px 18px 26px">
+<h1 style="color:#fcf8ff;font:800 26px/32px Arial,sans-serif;letter-spacing:-0.7px;margin:0 0 8px">Ваш код входа</h1>
+<p style="font:16px/23px Arial,sans-serif;color:#cdc5e4;margin:0 0 20px">Введите эти 6 цифр в&nbsp;приложении<br>или на&nbsp;сайте WOOMI.</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:370px">
+<tr><td align="center" bgcolor="#281c2a" style="border:1px solid #ad694d;border-radius:18px;padding:17px 0 14px;background-color:#281c2a;background-image:linear-gradient(110deg,#39232b,#281c2a 56%,#352135)">
+<div dir="ltr" style="font:bold 38px/48px 'Courier New',monospace;color:#ffbe89;letter-spacing:6px;padding-left:6px;white-space:nowrap;user-select:all;-webkit-user-select:all">{{ .Token }}</div>
+<div style="font:14px/21px Arial,sans-serif;color:#ffd8c0;padding-top:3px">Действует 5 минут</div>
+</td></tr>
+</table>
+<p style="color:#f6f1ff;font:bold 15px/22px Arial,sans-serif;margin:22px 0 6px">Никому не сообщайте код</p>
+<p style="color:#bcb4d3;font:14px/21px Arial,sans-serif;max-width:340px;margin:0">Если вы не запрашивали вход, просто проигнорируйте это письмо.</p>
+</td></tr></table>
+</td></tr></table>
+</body></html>
