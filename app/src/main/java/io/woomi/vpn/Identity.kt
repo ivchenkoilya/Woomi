@@ -19,6 +19,12 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -97,8 +103,8 @@ fun Welcome(){
                 Logo()
                 Text(" ID",fontFamily=Heavy,fontSize=26.sp,color=accent)
             }
-            Text("A L I V E   E D I T I O N   2.0",color=soft,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
-            Account(true, (this@BoxWithConstraints.maxHeight*.40f).coerceIn(178.dp,390.dp))
+            Text("A L I V E   E D I T I O N",color=soft,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.3.sp)
+            Account(true, (this@BoxWithConstraints.maxHeight*.36f).coerceIn(178.dp,390.dp))
         }
     }
 }
@@ -121,6 +127,7 @@ fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
     var email by remember{mutableStateOf("")}
     var code by remember{mutableStateOf("")}
     var sent by remember{mutableStateOf(false)}
+    val pinFocus=remember{FocusRequester()}
     var busy by remember{mutableStateOf("")}
     var msg by remember{mutableStateOf("")}
     var offline by remember{mutableStateOf(false)}
@@ -152,20 +159,20 @@ fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
     }
     fun run(op:String){
         if(busy.isNotEmpty())return
+        if(op=="send" || op=="verify") focus.clearFocus()
+        if(op=="send") email=email.trim()
         busy=op;msg=""
         scope.launch{
             try{
-                if(op=="device"||op=="forget"){
-                    val local=if(op=="device")email.trim() else ""
-                    withContext(Dispatchers.IO){v.saveLocal(local)}
-                    address=local
-                    email=""
-                    if(op=="device") enter()
-                    else { v.put("welcomed",false);a.vm.welcoming=true;a.vm.show(Page.HOME) }
+                if(op=="forget"){
+                    withContext(Dispatchers.IO){v.saveLocal("")}
+                    address="";email=""
+                    v.put("welcomed",false);a.vm.welcoming=true;a.vm.show(Page.HOME)
                     return@launch
                 }
                 val data=when(op){
-                    "send","verify"->JSONObject().put("email",email.trim()).put("code",code)
+                    "send"->JSONObject().put("email",email)
+                    "verify"->JSONObject().put("email",email).put("code",code)
                     "delete"->JSONObject().put("confirm",profile?.optString("email"))
                     "notice"->JSONObject().put("enabled",profile?.optBoolean("notice")!=true)
                     else->JSONObject()
@@ -176,7 +183,10 @@ fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
                     "send"->{sent=true;code="";next=System.currentTimeMillis()+60000;v.put("resend",next.toString())}
                     "local","global","delete"->{profile=null;sent=false;success=false;code="";email=""}
                     else->{profile=r;success=op=="verify";code=""
-                        if(success){address="";if(welcome){delay(1250);enter()}}
+                        if(success){
+                            address="";sent=false;code="";next=0L;v.put("resend","0")
+                            if(welcome){delay(1250);enter()}
+                        }
                     }
                 }
             }catch(e:CancellationException){throw e}
@@ -191,12 +201,9 @@ fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
             }finally{busy=""}
         }
     }
-    var ready by remember{mutableStateOf<Boolean?>(null)}
-    LaunchedEffect(Unit){ready=runCatching{v.account("catalog").getBoolean("ready")}.getOrNull()}
     SideEffect { a.vm.privateProfile=loading || profile!=null || sent || email.isNotEmpty() || address.isNotEmpty() }
     DisposableEffect(Unit){ onDispose { a.vm.privateProfile=true } }
     val user=profile
-    val deviceOnly=ready!=true && !sent
     val idle=busy.isEmpty()
     Box(Modifier.fillMaxWidth().height(if(user==null)sceneHeight else 140.dp)){
         Pet(Live(if(success)Phase.ONLINE else if(busy=="send")Phase.STARTING else Phase.OFF),Modifier.fillMaxSize())
@@ -206,55 +213,82 @@ fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
         }
     }
     if(loading){LinearProgressIndicator(Modifier.fillMaxWidth());return}
+    if(success && welcome && user!=null){
+        Text(t("Вход выполнен","Signed in"),fontFamily=Heavy,fontSize=26.sp,color=accent)
+        return
+    }
     if(user==null){
         if(address.isNotEmpty()&&!welcome){
             Text(address,fontFamily=Heavy,fontSize=20.sp)
             Info(t("Локальный профиль","Local profile"))
             Cell(t("Удалить адрес с телефона","Remove local address"),icon=Icons.AutoMirrored.Rounded.Logout,enabled=idle){run("forget")}
         }
-        if(address.isEmpty() || !deviceOnly || welcome){
-        Text(if(sent)t("Проверьте почту","Check your email") else if(welcome)t("Привет, я Вуми!","Hi, I'm Woomi!") else t("Добро пожаловать","Welcome"),
-            modifier=Modifier.fillMaxWidth(),textAlign=if(welcome)TextAlign.Center else TextAlign.Start,fontFamily=Heavy,fontSize=if(welcome)31.sp else 26.sp)
-        if(!sent && !deviceOnly)Text(t("Войди по коду из письма","Sign in with an email code"),Modifier.fillMaxWidth().padding(horizontal=8.dp),
-            color=soft,textAlign=if(welcome)TextAlign.Center else TextAlign.Start,fontSize=14.sp,lineHeight=19.sp)
-        if(sent){
-            Info(email)
-            BasicTextField(code,{code=it.filter{c->c in '0'..'9'}.take(6)},enabled=idle,
-                singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),
-                textStyle=androidx.compose.ui.text.TextStyle(color=Color.Transparent),cursorBrush=SolidColor(Color.Transparent),
-                modifier=Modifier.fillMaxWidth(),decorationBox={inner->
-                    Box {
-                        Box(Modifier.matchParentSize()){inner()}
-                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            repeat(6){i->Box(Modifier.weight(1f).height(56.dp).background(panel,rounded(14))
-                                .border(1.dp,if(i==code.length)accent else soft.copy(.28f),rounded(14)),contentAlignment=Alignment.Center){
-                                Text(code.getOrNull(i)?.toString().orEmpty(),fontSize=25.sp,fontFamily=Heavy)
-                            }}
+        val emailValid=idle && left==0 && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
+        val pinValid=idle && code.length==6
+        Column(Modifier.widthIn(max=510.dp).fillMaxWidth().background(panel,rounded(28))
+            .border(1.dp,accent.copy(alpha=.21f),rounded(28)).padding(16.dp),
+            verticalArrangement=Arrangement.spacedBy(12.dp),horizontalAlignment=Alignment.CenterHorizontally){
+            Text(if(sent)t("Проверь почту","Check your email") else t("Добро пожаловать","Welcome"),
+                textAlign=TextAlign.Center,fontFamily=Heavy,fontSize=25.sp,lineHeight=30.sp)
+            Text(if(sent)t("Код отправлен на $email","We sent a code to $email")
+                else t("Укажи почту, чтобы войти или создать WOOMI ID","Enter your email to sign in or create a WOOMI ID"),
+                color=soft,textAlign=TextAlign.Center,fontSize=15.sp,lineHeight=20.sp)
+            if(sent){
+                val pinLabel=t("Шестизначный код из письма","Six digit code from email")
+                LaunchedEffect(Unit){pinFocus.requestFocus()}
+                BasicTextField(code,{code=it.filter{c->c in '0'..'9'}.take(6);msg=""},enabled=idle,
+                    singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword,imeAction=ImeAction.Done),
+                    keyboardActions=KeyboardActions(onDone={if(pinValid)run("verify")}),
+                    textStyle=androidx.compose.ui.text.TextStyle(color=Color.Transparent),cursorBrush=SolidColor(Color.Transparent),
+                    modifier=Modifier.fillMaxWidth().focusRequester(pinFocus).semantics{contentDescription=pinLabel},
+                    decorationBox={inner->
+                        Box {
+                            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                repeat(6){i->Box(Modifier.weight(1f).heightIn(min=54.dp)
+                                    .background(accent.copy(if(i<code.length).11f else .035f),rounded(12))
+                                    .border(1.dp,if(i==code.length)accent else soft.copy(.35f),rounded(12)),contentAlignment=Alignment.Center){
+                                    Text(code.getOrNull(i)?.toString().orEmpty(),fontSize=23.sp,fontFamily=Heavy)
+                                }}
+                            }
+                            Box(Modifier.matchParentSize()){inner()}
                         }
-                    }
-                })
-            Action(t("Подтвердить","Verify"),idle&&code.length==6){run("verify")}
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                TextButton({sent=false;code="";msg=""},enabled=idle){Text(t("Изменить email","Change email"))}
-                TextButton({run("send")},enabled=idle&&left==0){Text(if(left>0)"$left s" else t("Отправить ещё","Resend"))}
+                    })
+                Text(t("Код действует 5 минут","Code expires in 5 minutes"),color=soft,fontSize=13.sp)
+            }else{
+                OutlinedTextField(email,{email=it.take(254);msg=""},Modifier.fillMaxWidth(),enabled=idle,singleLine=true,
+                    shape=rounded(18),leadingIcon={Icon(Icons.Rounded.MailOutline,null)},label={Text(t("Электронная почта","Email"))},
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email,imeAction=ImeAction.Send),
+                    keyboardActions=KeyboardActions(onSend={if(emailValid)run("send")}))
             }
-        }else{
-            OutlinedTextField(email,{email=it.take(254)},Modifier.fillMaxWidth(),enabled=idle,singleLine=true,
-                shape=rounded(20),leadingIcon={Icon(Icons.Rounded.MailOutline,null)},label={Text(t("Электронная почта","Email"))},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email))
-            val valid=idle && left==0 && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
-            Button({run(if(deviceOnly)"device" else "send")},enabled=valid,contentPadding=PaddingValues(0.dp),
-                modifier=Modifier.fillMaxWidth().height(60.dp),shape=CircleShape,
+            if(msg.isNotEmpty())Text(msg,color=accent,textAlign=TextAlign.Center)
+            val buttonLabel=when{
+                busy=="send" -> t("Отправляем…","Sending…")
+                busy=="verify" -> t("Проверяем…","Checking…")
+                sent -> t("Подтвердить","Verify")
+                left>0 -> t("Получить код · $left с","Send code · $left s")
+                else -> t("Получить код","Send code")
+            }
+            Button({run(if(sent)"verify" else "send")},enabled=if(sent)pinValid else emailValid,
+                contentPadding=PaddingValues(0.dp),modifier=Modifier.fillMaxWidth().heightIn(min=56.dp),shape=CircleShape,
                 colors=ButtonDefaults.buttonColors(containerColor=Color.Transparent,disabledContainerColor=Color.Transparent)){
-                Row(Modifier.fillMaxSize().background(Sunrise).padding(horizontal=21.dp),
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                    Text((if(deviceOnly)t("Продолжить","Continue") else t("Получить код","Send code"))+(if(left>0)" · $left s" else ""),color=Ink,fontFamily=Heavy,fontSize=19.sp)
-                    Icon(Icons.Rounded.East,null,tint=Ink)
+                Row(Modifier.fillMaxWidth().background(Sunrise).heightIn(min=56.dp).padding(horizontal=18.dp,vertical=8.dp),
+                    verticalAlignment=Alignment.CenterVertically){
+                    Text(buttonLabel,Modifier.weight(1f),color=Ink,fontFamily=Heavy,fontSize=18.sp)
+                    if(!idle) CircularProgressIndicator(Modifier.size(22.dp),color=Ink,strokeWidth=2.dp)
+                    else Icon(if(sent)Icons.Rounded.Check else Icons.Rounded.East,null,tint=Ink)
+                }
+            }
+            if(sent){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    TextButton({sent=false;code="";msg=""},Modifier.weight(1f),enabled=idle){
+                        Text(t("Изменить email","Change email"),textAlign=TextAlign.Center)}
+                    TextButton({run("send")},Modifier.weight(1f),enabled=idle&&left==0){
+                        Text(if(left>0)t("Повтор через $left с","Retry in $left s") else t("Отправить ещё","Resend"),textAlign=TextAlign.Center)}
                 }
             }
         }
-        }
-        if(welcome)TextButton({enter()},enabled=idle,modifier=Modifier.fillMaxWidth()){
-            Text(t("Продолжить без почты","Continue without email"),color=fg,fontWeight=FontWeight.Bold)
+        if(welcome && !sent)TextButton({enter()},enabled=idle,modifier=Modifier.fillMaxWidth()){
+            Text(t("Продолжить без почты","Continue without email"),color=soft,fontWeight=FontWeight.Bold)
         }
     }else{
         Text(user.optString("email"),fontFamily=Heavy,fontSize=20.sp)
@@ -288,8 +322,8 @@ fun Account(welcome:Boolean=false,sceneHeight:Dp=192.dp){
             confirmButton={TextButton({run(confirm);confirm=""}){Text(t("Подтвердить","Confirm"))}},
             dismissButton={TextButton({confirm=""}){Text(t("Отмена","Cancel"))}})
     }
-    if(!idle)LinearProgressIndicator(Modifier.fillMaxWidth())
-    if(msg.isNotEmpty())Text(msg,color=accent)
+    if(user!=null && !idle)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(user!=null && msg.isNotEmpty())Text(msg,color=accent)
     if(welcome){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
             TextButton({a.url("$SITE/privacy.html")}){Text(t("Конфиденциальность","Privacy"),color=soft,fontSize=12.sp)}

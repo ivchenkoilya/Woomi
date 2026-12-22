@@ -29,15 +29,15 @@ jobs:
             bridge/go.sum
       - run: ./gradlew :app:testPersonalDebugUnitTest :app:assemblePersonalPreview :app:assembleCommercialDebug :app:assemblePersonalDebug :app:assemblePersonalDebugAndroidTest
       - run: |
-          cp app/build/outputs/apk/personal/preview/*.apk WOOMI-VPN-2.0.2.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose WOOMI-VPN-2.0.2.apk
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 WOOMI-VPN-2.0.2.apk
-          sha256sum WOOMI-VPN-2.0.2.apk > SHA256SUMS
+          cp app/build/outputs/apk/personal/preview/*.apk WOOMI-VPN-2.0.3.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose WOOMI-VPN-2.0.3.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 WOOMI-VPN-2.0.3.apk
+          sha256sum WOOMI-VPN-2.0.3.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: WOOMI-Android
           path: |
-            WOOMI-VPN-2.0.2.apk
+            WOOMI-VPN-2.0.3.apk
             SHA256SUMS
       - name: Prepare disposable emulator host
         run: |
@@ -81,4 +81,4 @@ jobs:
         run: |
           sha256sum --check SHA256SUMS
           zip -j WOOMI-screens.zip screens/*.png
-          gh release create "v2.0.2-alive" --target "$GITHUB_SHA" --prerelease --title "WOOMI VPN · ALIVE EDITION · 2.0.2" --notes "Android 11+ • Персональная тестовая сборка. Вуми затягивает капюшон и празднует подключение. Активное небо, новый слайдер, групповой выбор системных приложений и импорт по ссылке, из файла или QR. Устанавливается рядом с 2.0.1. Локальный профиль по email без подтверждения. Автовыбор сторонних узлов только для тестов. Используйте свой профиль для доверенного подключения. Отправка кодов WOOMI ID выключена до настройки SMTP. Серверов WOOMI пока нет. Продажи выключены. Подпись предназначена только для тестов." WOOMI-VPN-2.0.2.apk SHA256SUMS WOOMI-screens.zip
+          gh release create "v2.0.3-alive" --target "$GITHUB_SHA" --prerelease --title "WOOMI VPN · ALIVE EDITION · 2.0.3" --notes "Android 11+ • Тестовая сборка WOOMI ID. При первом запуске укажите email и введите 6 цифр из письма. Код действует 5 минут. Личные VPN-профили работают и без входа. Сборка устанавливается рядом с 2.0.2. Продажи отключены. Тестовая подпись." WOOMI-VPN-2.0.3.apk SHA256SUMS WOOMI-screens.zip
