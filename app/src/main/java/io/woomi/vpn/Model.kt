@@ -34,22 +34,8 @@ data class Live(
     val protocol: String = "WireGuard",
 )
 
-data class Location(val code: String, val ru: String, val en: String, val host: String) {
-    val flag
-        get() = code.map { String(Character.toChars(0x1F1E6 + it.code - 65)) }.joinToString("")
-}
-
-val demos =
-    listOf("de20", "de220", "fr200", "fr231", "uk205", "uk68").map {
-        val name =
-            when (it.take(2)) {
-                "de" -> Triple("DE", "Германия", "Germany")
-                "fr" -> Triple("FR", "Франция", "France")
-                else -> Triple("GB", "Великобритания", "United Kingdom")
-            }
-        Location(name.first, name.second, name.third, "$it.vpnbook.com")
-    }
-const val BOOK = "https://www.vpnbook.com/freevpn/wireguard-vpn"
+fun countryFlag(code: String) =
+    code.map { String(Character.toChars(0x1F1E6 + it.code - 65)) }.joinToString("")
 
 data class Profile(
     val id: String,
@@ -57,10 +43,7 @@ data class Profile(
     val host: String,
     val added: Long,
     val partial: Boolean,
-) {
-    val book
-        get() = demos.find { it.host.equals(host, true) }
-}
+)
 
 data class Visit(val date: Long, val seconds: Long, val down: Long, val up: Long, val server: String = "", val latency: Int = -1, val id: String = "")
 

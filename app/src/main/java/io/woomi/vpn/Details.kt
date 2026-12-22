@@ -87,7 +87,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Section(t("Подключение","Connection"))
                             Cell(
                                 t("Серверы", "Servers"),
-                                v.selected()?.title(v) ?: t("Выбрать сервер","Choose server"),
+                                v.selected()?.name ?: t("Выбрать сервер","Choose server"),
                                 Icons.Rounded.Public,
                             ) {
                                 m.show(Page.NODES)
@@ -135,7 +135,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Частые вопросы","FAQ")){a.url("$SITE/#faq")}
                             Cell(t("Обратная связь","Contact support")){a.url("https://github.com/ivchenkoilya/Woomi/issues")}
                             Cell(t("Код и лицензии","Source and licenses")){a.url("https://github.com/ivchenkoilya/Woomi/blob/main/LICENSES.md")}
-                            Info("WOOMI VPN   ·   2.0.3   /   ALIVE EDITION")
+                            Info("WOOMI VPN   ·   2.0.4   /   ALIVE EDITION")
                         }
                         Page.PROFILE -> {
                             Account()
@@ -152,7 +152,7 @@ fun Details(page: Page, s: Live, rev: Int) {
                             Cell(t("Исходный код и лицензии", "Source & licenses")) {
                                 a.url("https://github.com/ivchenkoilya/Woomi")
                             }
-                            Info("2.0.3   ·   ALIVE EDITION")
+                            Info("2.0.4   ·   ALIVE EDITION")
                         }
                         Page.NETWORK -> Network(enabled)
                         Page.SAFETY -> {
@@ -279,16 +279,6 @@ fun Details(page: Page, s: Live, rev: Int) {
                                     "HTTPS checks reach Google or Cloudflare through the VPN and expose its exit address to them. Exit IP checks use api.ipify.org. Your VPN provider sets its own logging policy.",
                                 )
                             )
-                            if (BuildConfig.PERSONAL)
-                                Cell(
-                                    "VPNBook",
-                                    t(
-                                        "IP и время входа · удаление раз в неделю",
-                                        "IP and time logged · weekly deletion",
-                                    ),
-                                ) {
-                                    a.url("https://www.vpnbook.com/contact")
-                                }
                             Cell(t("Очистить историю", "Clear history")) { clearHistory(v) }
                             Cell(t("Удалить все данные", "Erase local data"), enabled = enabled) {
                                 m.confirm = "wipe"
@@ -323,7 +313,7 @@ fun Nodes(enabled: Boolean) {
     val fav = v.set("fav")
     val times = profiles.associate { it.id to v.num("rtt" + it.id, -1) }.filterValues { it >= 0 }
     val best = fastest(profiles, times)
-    val filtered = profiles.filter { it.title(v).contains(q, true) || it.host.contains(q, true) }
+    val filtered = profiles.filter { it.name.contains(q, true) || it.host.contains(q, true) }
     val sorted =
         when (order) {
             1 -> filtered.sortedBy { times[it.id] ?: Int.MAX_VALUE }
@@ -331,73 +321,23 @@ fun Nodes(enabled: Boolean) {
             else -> filtered
         }
     val hasBooks=v.set("subs").isNotEmpty()
-    val publicAuto=BuildConfig.PERSONAL && !hasBooks && profiles.isEmpty()
-    if(BuildConfig.PERSONAL && hasBooks){
-        Subscriptions(enabled,q){q=it}
-    } else {
-        if(publicAuto || profiles.isNotEmpty()){
-            ServerBanner(enabled,when {
-                publicAuto->t("По скорости соединения","By connection speed")
-                best!=null->t("Самый быстрый сервер","Fastest measured")
-                else->t("Свой сервер","Your profile")
-            }){
-                if(publicAuto){v.put("selected","pool-auto");v.put("best",false)}
-                else {
-                    val target=best ?: profiles.first()
-                    v.put("selected",target.id)
-                    v.put("best",best!=null)
-                }
+    if (!hasBooks) {
+        if (profiles.isNotEmpty()) {
+            ServerBanner(enabled, if (best!=null) t("Самый быстрый сервер","Fastest measured") else t("Свой сервер","Your profile")) {
+                val target=best ?: profiles.first()
+                v.put("selected",target.id)
+                v.put("best",false)
                 m.show(Page.HOME)
             }
         }
+        else if (BuildConfig.PERSONAL) {
+            ServerBanner(enabled,t("Ссылка, подписка, QR-код или файл","Link, subscription, QR or file"),t("Импорт сервера","Import server")) { m.add() }
+        }
         FindField(q,t("Страна или город","Country or city")){q=it}
-        if(BuildConfig.PERSONAL)Subscriptions(enabled,q){q=it}
     }
-    if (BuildConfig.PERSONAL) {
-        var opt by remember{mutableStateOf(false)}
-        Cell(t("Публичные узлы","Public relays"),t("Серверы сообщества","Community servers"),Icons.Rounded.Public){opt=!opt}
-        if(opt){
-        val servers by publicServers.collectAsStateWithLifecycle()
-        val live by state.collectAsStateWithLifecycle()
-        val color=if(fg==Ink) Color(0xFF7346B7) else Color(0xFFBFA8FF)
-        fun selectSlot(i:Int){
-            v.put("best",false)
-            v.put("selected",if(i==0)"pool-auto" else "pool-$i")
-            m.show(Page.HOME)
-            a.connect()
-        }
-        Column(Modifier.fillMaxWidth().clip(rounded(27))
-            .background(Brush.linearGradient(listOf(Color(0xFF463177),Color(0xFF261F47))))
-            .border(1.dp,color.copy(.22f),rounded(27)).padding(19.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Icon(Icons.Rounded.Bolt,null,tint=Color(0xFFFFA06B),modifier=Modifier.size(28.dp))
-                Text(t("Автовыбор","Automatic"),color=Color.White,fontFamily=Heavy,fontWeight=FontWeight.Black,fontSize=23.sp)
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(t("Вуми проверит связь и выберет доступный сервер. Никаких файлов и паролей.",
-                "Woomi checks the connection and picks a working relay. No files or passwords."),
-                color=Color(0xFFDCD5F4),fontSize=14.sp,lineHeight=20.sp)
-            Spacer(Modifier.height(15.dp))
-            Button({selectSlot(0)},enabled=enabled,shape=rounded(18),modifier=Modifier.fillMaxWidth().heightIn(min=51.dp),
-                colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFF935C),contentColor=Ink)){
-                Text(t("Найти и подключить","Find and connect"),fontFamily=Heavy,fontSize=17.sp,fontWeight=FontWeight.Black)
-            }
-        }
-        Section(t("Публичные серверы","Public servers"))
-        if(servers.isEmpty()) Info(t("Здесь появятся до пяти серверов, которые ответили из твоей сети.","Up to five relays that respond on your network will appear here."))
-        servers.forEachIndexed { index,node ->
-            if(!("${v.poolName(index+1)} ${node.ip} ${node.protocol}").contains(q,true))return@forEachIndexed
-            Cell(v.poolName(index+1),node.protocol+"  ·  "+node.ip+"  ·  "+node.ms+" ms",
-                if(live.relay==node.ip || !live.phase.busy() && v.selected()?.shared==true && v.slot()==index+1)
-                    Icons.Rounded.CheckCircle else Icons.Rounded.Public,
-                end=if(live.relay==node.ip && live.phase==Phase.ONLINE)t("Активен","Active")else "",
-                enabled=enabled){selectSlot(index+1)}
-        }
-        Info(t("Операторы узлов могут сохранять данные о соединениях.",
-            "Relay operators may log connections."))
-        }
-        if(profiles.isNotEmpty())Section("WireGuard")
-    }
+    ManagedServers(enabled,q)
+    if(BuildConfig.PERSONAL && (hasBooks || profiles.isNotEmpty())) Subscriptions(enabled,q){q=it}
+    if(profiles.isNotEmpty()) Section("WireGuard")
 
     if (profiles.isNotEmpty()) {
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -410,7 +350,7 @@ fun Nodes(enabled: Boolean) {
         if (best != null)
             Cell(
                 t("Быстрый выбор", "Fastest tested"),
-                best.title(v) + " · " + times[best.id] + " ms",
+                best.name + " · " + times[best.id] + " ms",
                 Icons.Rounded.Bolt,
                 enabled = enabled,
             ) {
@@ -421,7 +361,7 @@ fun Nodes(enabled: Boolean) {
         sorted.forEach { p ->
             val selected = p.id == v.str("selected")
             Cell(
-                p.title(v),
+                p.name,
                 "WireGuard · "+p.host + if (p.partial) t(" · Отдельные сети", " · Subnets") else "",
                 if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.Public,
                 end = times[p.id]?.let { "$it ms" } ?: "",
@@ -439,12 +379,10 @@ fun Nodes(enabled: Boolean) {
                         tint = accent,
                     )
                 }
-                TextButton({ m.add(p.book?.host ?: "", p.id, p.name) }, enabled = enabled) {
+                TextButton({ m.add(p.id, p.name) }, enabled = enabled) {
                     Text(t("Заменить", "Replace"))
                 }
                 Spacer(Modifier.weight(1f))
-                if (p.book != null)
-                    Text(t("7 дней с выдачи", "7 days from issue"), fontSize = 12.sp, color = soft)
                 IconButton(
                     {
                         m.selectedForDelete = p.id
@@ -465,8 +403,6 @@ fun Nodes(enabled: Boolean) {
             )
     }
     if(!BuildConfig.PERSONAL)Action(t("Импорт WireGuard", "Import WireGuard"), enabled) { m.add() }
-    ManagedServers(enabled,q)
-
 }
 
 @Composable
@@ -488,17 +424,7 @@ fun Add(enabled: Boolean) {
     val a = LocalHost.current
     val m = a.vm
     val v = m.v
-    if (m.expected.isNotBlank()) {
-        Section(m.expected)
-        Info(
-            t(
-                "На сайте выбери указанный сервер и порт, подтверди условия и нажми Generate Configuration. Скачай .conf и открой его здесь. Один профиль на устройство.",
-                "Choose this server and port, accept the terms and select Generate Configuration on the website. Download the .conf, then open it here. One device per profile.",
-            )
-        )
-        Action(t("Получить профиль VPNBook ↗", "Get VPNBook profile ↗")) { a.url(BOOK) }
-    }
-    val general=BuildConfig.PERSONAL && m.expected.isBlank() && m.replace.isBlank()
+    val general=BuildConfig.PERSONAL && m.replace.isBlank()
     val ready=enabled && !m.saving
     if(general){
         Section(t("Сервер или подписка","Server or subscription"))
@@ -562,16 +488,9 @@ fun Add(enabled: Boolean) {
                     ),
                 Icons.Rounded.Key,
             )
-            if (m.expected.isNotBlank() && m.expected != parsed.first)
-                Info(
-                    t(
-                        "Сервер не совпадает. Для профиля с IP вместо имени используй общий импорт.",
-                        "Server mismatch. Use general import if the profile specifies an IP.",
-                    )
-                )
             Action(
                 t("Сохранить профиль", "Save profile"),
-                enabled && !m.saving && (m.expected.isEmpty() || m.expected == parsed.first),
+                ready,
             ) {
                 m.save()
             }
@@ -589,10 +508,6 @@ fun Add(enabled: Boolean) {
             "Only use trusted profiles. Never send private keys in chat.",
         )
     )
-    if (m.expected.isBlank())
-        TextButton({ a.url("https://protonvpn.com/support/wireguard-configurations") }) {
-            Text(t("Как получить профиль Proton VPN ↗", "Proton VPN instructions ↗"))
-        }
 }
 
 data class Installed(val pkg: String, val label: String, val system: Boolean)
@@ -721,7 +636,7 @@ fun Network(enabled: Boolean) {
     val m = a.vm
     val v = m.v
     Cell(t("Протокол профиля","Profile protocol"),
-        if(v.selected()?.imported==true)v.str("subProtocol") else if(v.selected()?.shared==true)"Auto" else "WireGuard",
+        if(v.selected()?.imported==true)v.str("subProtocol") else if(v.selected()==null)t("По профилю","From profile") else "WireGuard",
         enabled=enabled){m.show(Page.NODES)}
     Toggle(
         t("Автовыбор из избранных", "Auto-pick a favorite"),

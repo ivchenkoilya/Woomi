@@ -100,7 +100,7 @@ fun OrbitTitle(title:String) {
 }
 
 @Composable
-fun ServerBanner(enabled:Boolean,subtitle:String,action:()->Unit){
+fun ServerBanner(enabled:Boolean,subtitle:String,title:String?=null,action:()->Unit){
     BoxWithConstraints(Modifier.fillMaxWidth().glass(23).clickable(enabled,onClick=action)){
         val h=(maxWidth*.308f).coerceIn(110.dp,158.dp)
         Box(Modifier.fillMaxWidth().height(h)){
@@ -112,7 +112,7 @@ fun ServerBanner(enabled:Boolean,subtitle:String,action:()->Unit){
             Row(Modifier.align(Alignment.CenterStart).fillMaxWidth(.61f).padding(start=10.dp),verticalAlignment=Alignment.CenterVertically){
                 Icon(Icons.Rounded.Bolt,null,Modifier.size(30.dp),tint=Color(0xFFFFB585))
                 Column(Modifier.weight(1f)){
-                    Fit(t("Автовыбор","Automatic"),23,color=Color.White)
+                    Fit(title ?: t("Автовыбор","Automatic"),23,color=Color.White)
                     Spacer(Modifier.height(3.dp))
                     Text(subtitle,color=Color(0xFFE2D8FF),fontSize=13.sp,lineHeight=16.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
                 }
@@ -130,19 +130,19 @@ private val known=mapOf("нидерланды" to "NL","netherlands" to "NL","г
 internal fun placeTitle(name:String)=name.replace(flagPattern,"").trim().ifEmpty{name}
 
 @Composable
-fun ServerMark(title:String,auto:Boolean=false,diameter:Dp=40.dp){
+fun ServerMark(title:String,diameter:Dp=40.dp){
     val flag=remember(title){
         val code=known[title.lowercase().split(" · "," - ",","," | ").first().trim()]
-        flagPattern.find(title)?.value ?: code?.let{Location(it,"","","").flag}
+        flagPattern.find(title)?.value ?: code?.let{countryFlag(it)}
     }
     Box(Modifier.size(diameter).clip(CircleShape)
         .background(Brush.linearGradient(listOf(Iris.copy(.44f),Iris.copy(.10f))))
         .border(.8.dp,Iris.copy(.43f),CircleShape),contentAlignment=Alignment.Center){
-        if(flag!=null && !auto){
+        if(flag!=null){
             // Clip just the flag, never infer a flag from a relay IP or latency.
             Text(flag,fontSize=with(LocalDensity.current){(diameter*.96f).toSp()},maxLines=1,
                 modifier=Modifier.requiredSize(diameter*1.6f).wrapContentSize(Alignment.Center).scale(1.46f))
-        }else Icon(if(auto)Icons.Rounded.Bolt else Icons.Rounded.Public,null,Modifier.size(diameter*.68f),tint=Iris)
+        }else Icon(Icons.Rounded.Public,null,Modifier.size(diameter*.68f),tint=Iris)
     }
 }
 

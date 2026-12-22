@@ -45,7 +45,6 @@ class Model(app: Application) : AndroidViewModel(app) {
     var importError by mutableStateOf("")
     var inbound: String? = null
     var confirm by mutableStateOf("")
-    var expected by mutableStateOf("")
     var replace by mutableStateOf("")
     var selectedForDelete by mutableStateOf("")
     var name by mutableStateOf("")
@@ -69,9 +68,8 @@ class Model(app: Application) : AndroidViewModel(app) {
         page = stack.removeLastOrNull() ?: Page.HOME
     }
 
-    fun add(host: String = "", id: String = "", title: String = "") {
+    fun add(id: String = "", title: String = "") {
         importError=""
-        expected = host
         replace = id
         name = title
         conf = ""
@@ -140,21 +138,20 @@ class Model(app: Application) : AndroidViewModel(app) {
         val data = conf
         val label = name
         val id = replace
-        val host = expected
         viewModelScope.launch {
             importError=""
             try {
                 val book=withContext(Dispatchers.IO) {
-                    val personal=BuildConfig.PERSONAL && id.isEmpty() && host.isEmpty()
+                    val personal=BuildConfig.PERSONAL && id.isEmpty()
                     val raw=unwrapLink(data)
                     val wg=if(personal)wireGuardText(raw) else raw
                     if(wg!=null){
-                        v.save(wg,label,id,host)
+                        v.save(wg,label,id)
                         null
                     }else{
                         val result=try { fetchSubscription(raw) } catch(file:RemoteWireGuard) {
                             ensureActive()
-                            v.save(file.config,label,id,host)
+                            v.save(file.config,label,id)
                             return@withContext null
                         }
                         ensureActive()
@@ -175,7 +172,7 @@ class Model(app: Application) : AndroidViewModel(app) {
                 }
             }catch(e:CancellationException){throw e}
             catch(e:Exception){
-                importError=if(data.contains("[Interface]",true) || id.isNotEmpty() || host.isNotEmpty())
+                importError=if(data.contains("[Interface]",true) || id.isNotEmpty())
                     v.t("Проверь ключи и адрес сервера WireGuard.","Check WireGuard keys and endpoint.")
                 else v.errorText(e)
             }finally{saving=false}
@@ -371,14 +368,7 @@ class MainActivity : ComponentActivity() {
     fun connect() {
         val v = vault
         if (v.selected() == null) {
-            if (!BuildConfig.PERSONAL || v.list().isNotEmpty() || v.set("subs").isNotEmpty()) {
-                vm.show(Page.NODES)
-                return
-            }
-            // Never fall back to third-party relays when a personal profile exists.
-            v.put("selected","pool-auto")
-            v.put("best",false)
-            vm.confirm="consent"
+            vm.show(Page.NODES)
             return
         }
         if (v.num("mode") == 1 && v.set("apps").isEmpty()) {
@@ -391,7 +381,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (
-            v.selected()?.shared != true && Build.VERSION.SDK_INT >= 33 &&
+            Build.VERSION.SDK_INT >= 33 &&
                 !v.yes("asked") &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
                     PackageManager.PERMISSION_GRANTED

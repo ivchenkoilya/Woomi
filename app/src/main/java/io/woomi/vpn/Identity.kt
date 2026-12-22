@@ -350,14 +350,16 @@ fun ManagedServers(enabled:Boolean,query:String){
         runCatching{v.account("catalog")}.onSuccess{result=it;error=""}.onFailure{error=v.t("Каталог временно недоступен","Catalog unavailable")}
         working=false
     }
-    val nodes=result?.rows("servers")?:return
-    if(nodes.isEmpty())return
+    val nodes=result?.rows("servers").orEmpty()
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
         Text(t("Серверы WOOMI","WOOMI servers"),Modifier.weight(1f),fontFamily=Heavy,fontSize=20.sp)
         IconButton({refresh++},enabled=!working){Icon(Icons.Rounded.Refresh,t("Обновить","Refresh"),tint=accent)}
     }
-    if(working)LinearProgressIndicator(Modifier.fillMaxWidth())
-    if(error.isNotEmpty())Info(error)
+    when {
+        working -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        error.isNotEmpty() -> Info(error)
+        nodes.isEmpty() -> Info(t("В каталоге пока нет серверов","No servers in the catalog yet"))
+    }
     val visible=nodes.filter{ n->
         val code=n.optString("country")
         (n.optString("city")+" "+code+" "+java.util.Locale.forLanguageTag("und-$code").getDisplayCountry(
@@ -367,7 +369,7 @@ fun ManagedServers(enabled:Boolean,query:String){
         val country=n.getString("country")
         val live=n.optBoolean("available")
         val load=if(n.isNull("load"))"" else " · "+n.optInt("load")+"%"
-        Cell(Location(country,"","","").flag+"  "+n.optString("city")+" · "+country,
+        Cell(countryFlag(country)+"  "+n.optString("city")+" · "+country,
             n.optString("protocol")+" · "+n.optString("plan")+load+" · "+if(live)t("Доступен","Available") else t("Нет связи","Offline"),
             enabled=enabled&&live&&!working){
             working=true
@@ -379,7 +381,7 @@ fun ManagedServers(enabled:Boolean,query:String){
                         val raw=data.getString("profile")
                         require(raw.startsWith("[Interface]")&&!raw.contains("PrivateKey",true))
                         val config=raw.replaceFirst("[Interface]","[Interface]\nPrivateKey = "+pair.privateKey.toBase64())
-                        val saved=v.save(config,n.getString("city")+" · "+country,null,null)
+                        val saved=v.save(config,n.getString("city")+" · "+country,null)
                         v.put("until-"+saved,data.getString("until"))
                         saved
                     }
@@ -389,7 +391,7 @@ fun ManagedServers(enabled:Boolean,query:String){
             }
         }
     }
-    if(nodes.isNotEmpty()){
+    if(nodes.isNotEmpty() || v.str("id.v1").isNotBlank()){
         var key by remember{mutableStateOf("")}
         TextButton({scope.launch{key=withContext(Dispatchers.IO){v.managedKey().publicKey.toBase64()}}}){Text(t("Открытый ключ устройства","Device public key"))}
         if(key!="")androidx.compose.foundation.text.selection.SelectionContainer{Text(key)}

@@ -42,7 +42,7 @@ fun Context.note(s: Live): Notification {
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_SECRET)
             .setContentTitle("WOOMI · " + s.phase.label(v.ru))
-            .setContentText(v.selected()?.title(v))
+            .setContentText(v.selected()?.name)
             .setContentIntent(open("home"))
             .addAction(
                 Notification.Action.Builder(
@@ -67,10 +67,6 @@ fun Context.note(s: Live): Notification {
             )
     return b.build()
 }
-
-fun Profile.title(v: Vault) =
-    book?.let { it.flag + " " + v.t(it.ru, it.en) + " · " + host.substringBefore(".").uppercase() }
-        ?: name
 
 class Quick : TileService() {
     override fun onStartListening() {
@@ -113,7 +109,7 @@ fun Context.surfaces(s: Live) {
         val r = RemoteViews(packageName, R.layout.pet)
         r.setTextViewText(
             R.id.label,
-            if (wide && s.phase == Phase.ONLINE) vault.selected()?.title(vault)
+            if (wide && s.phase == Phase.ONLINE) vault.selected()?.name
             else s.phase.label(vault.ru),
         )
         if (wide && s.phase == Phase.ONLINE) {

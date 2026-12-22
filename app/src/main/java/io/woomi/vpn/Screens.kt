@@ -311,14 +311,11 @@ fun Confirm(s: Live) {
     val text =
         when (what) {
             "consent" -> if (v.selected()?.imported==true)
-                t("Выбранные приложения будут использовать сервер твоего провайдера. Проверка соединения и DNS используют Google и Cloudflare. Проверяем адрес выхода через ipify. Публичные узлы не используются.",
-                  "Selected apps use your subscription provider. Checks and DNS use Google and Cloudflare. Exit checks use ipify. Public relays are excluded.")
-                else if (v.selected()?.shared == true)
-                t("WOOMI получит адреса из открытых списков GitHub и Shadowmere. Через выбранный узел пойдёт трафик приложений. Владелец узла может записывать твой IP и видеть незашифрованные данные. DNS и проверка связи через Cloudflare и Google. Проверяем адрес выхода через ipify.",
-                  "WOOMI gets public relays from GitHub and Shadowmere. Operators may log your IP and see unencrypted app traffic. DNS and connectivity checks use Cloudflare and Google. Exit checks use ipify.")
+                t("Выбранные приложения будут использовать сервер твоего провайдера. Проверка соединения и DNS используют Google и Cloudflare. Проверяем адрес выхода через ipify.",
+                  "Selected apps use your subscription provider. Checks and DNS use Google and Cloudflare. Exit checks use ipify.")
                 else t(
-                    "WOOMI направит выбранный трафик через твой сервер WireGuard. В режиме «Все» это весь интернет-трафик, кроме явных исключений. Для проверки через VPN отправляем HTTPS-запросы Google или Cloudflare. Адрес выхода проверяем через ipify. VPNBook сохраняет исходный IP и время подключения до недели. Не используй тестовые узлы для конфиденциальных данных.",
-                    "WOOMI routes selected traffic through your WireGuard provider. All mode routes internet traffic except explicit exclusions. Checks use Google or Cloudflare HTTPS over the VPN. Exit checks use ipify. VPNBook retains your IP and connection time for up to a week. Avoid sensitive data on test nodes.",
+                    "WOOMI направит выбранный трафик через твой сервер WireGuard. В режиме «Все» это весь интернет-трафик, кроме явных исключений. Для проверки через VPN отправляем HTTPS-запросы Google или Cloudflare. Адрес выхода проверяем через ipify.",
+                    "WOOMI routes selected traffic through your WireGuard provider. All mode routes internet traffic except explicit exclusions. Checks use Google or Cloudflare HTTPS over the VPN. Exit checks use ipify.",
                 )
             "wipe" ->
                 t(
@@ -427,7 +424,6 @@ fun Home(s: Live, rev: Int) {
     val m = a.vm
     val v = m.v
     val p = v.selected()
-    val quick=BuildConfig.PERSONAL && p==null && v.list().isEmpty() && v.set("subs").isEmpty()
     val active = s.phase.busy()
     val on = s.phase==Phase.ONLINE
     val waiting = s.phase in listOf(Phase.STARTING,Phase.CHECKING,Phase.LOST,Phase.WAITING)
@@ -441,22 +437,15 @@ fun Home(s: Live, rev: Int) {
     var totals by remember(s.phase) { mutableStateOf(false) }
     val sub = when(s.phase) {
         Phase.ONLINE -> elapsed((SystemClock.elapsedRealtime()-s.since).coerceAtLeast(0)/1000)
-        Phase.STARTING -> when {
-            p?.shared!=true -> t("Открываю туннель","Starting tunnel")
-            s.reason.isEmpty() -> t("Обновляю список серверов","Updating server list")
-            else -> t("Проверяю узлы","Testing relays")+"  ·  "+s.reason
-        }
+        Phase.STARTING -> t("Открываю туннель","Starting tunnel")
         Phase.STOPPING -> t("Закрываю туннель","Closing tunnel")
-        Phase.OFF -> if(quick || p?.shared==true)t("Выбери сервер или доверься Вуми","Choose a server or let Woomi decide") else if(p==null)t("Добавь свой профиль или выбери сервер","Import your profile or choose a server")
+        Phase.OFF -> if(p==null)t("Выбери сервер или добавь подписку","Select a server or add a subscription")
             else t("Нажми кнопку или проведи вправо","Tap the button or slide right")
         Phase.PAUSED -> elapsed(((s.resumeAt-tick)/1000).coerceIn(0,3600))
         Phase.FAILED -> when(s.reason){
             "permission","revoked"->t("Проверь разрешение VPN в Android","Check Android VPN permission")
             "resolve"->t("Не найден адрес узла. Обнови подписку или смени сеть","Host unavailable. Refresh subscription or switch networks")
             "provider"->t("Узел подписки не прошёл проверку. Выбери другой в списке","Subscription server failed verification. Choose another")
-            "pool"->t("Серверы не ответили. Повтори поиск или смени сеть","No relay answered. Retry or switch networks")
-            "directory"->t("Списки серверов недоступны. Проверь интернет","No directory available. Check your internet")
-            "path"->t("Интернет через VPN недоступен. Повтори подбор","No internet through VPN. Try another relay")
             "expired"->t("Доступ истёк. Обнови профиль WOOMI","Access expired. Refresh your WOOMI profile")
             "timeout"->t("Не подтверждены DNS, адрес выхода или ответ сервера. Проверь профиль.","DNS, exit address or HTTPS check failed. Check the profile.")
             "network"->t("Проверь настройки сети","Check your network settings")
@@ -513,20 +502,17 @@ fun Home(s: Live, rev: Int) {
             }
             Pet(s,Modifier.fillMaxWidth().weight(1f))
             Column(Modifier.fillMaxWidth().padding(horizontal=inset),verticalArrangement=Arrangement.spacedBy(if(compact)11.dp else 16.dp)){
-                val auto=quick || p?.shared==true
-                val name=if(s.relay.isNotBlank() && p?.imported!=true)v.poolName(s.reason.toIntOrNull()?:0)
-                    else p?.title(v)?:if(quick)t("Автовыбор","Automatic") else t("Выбрать сервер","Select server")
+                val name=p?.name ?: t("Выбрать сервер","Select server")
                 Row(Modifier.fillMaxWidth().relayGlass(on).clickable{m.show(Page.NODES)}
                     .padding(if(compact)11.dp else 14.dp,if(compact)9.dp else 12.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    if(auto)AutoBolt(on) else ServerMark(name)
+                    if(p==null)AutoBolt(on) else ServerMark(name)
                     Column(Modifier.weight(1f)){
                         Fit(placeTitle(name),17)
                         Fit(when{
                             p?.imported==true->v.str("subProtocol")+"  ·  "+t("Мой сервер","My server")
                             s.relay.isNotBlank()->s.relay+"  ·  "+s.protocol
-                            auto->t("По скорости соединения","By connection speed")
-                            p==null->t("Ссылка, QR-код или файл","Link, QR code or file")
+                            p==null->t("WOOMI или свой сервер","WOOMI or your own server")
                             else->"WireGuard"
                         },13,color=Iris,heavy=false,min=10)
                     }

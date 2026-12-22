@@ -14,6 +14,15 @@ import org.json.*
 
 class Vault(private val context: Context) {
     private val disk = context.getSharedPreferences("private", Context.MODE_PRIVATE)
+    init {
+        // Old public slots were transient. Only remove their saved selection and consent.
+        val selected = disk.getString("selected", "").orEmpty()
+        if (selected.startsWith("pool-") || disk.contains("poolConsent")) {
+            val edit = disk.edit().remove("poolConsent")
+            if (selected.startsWith("pool-")) edit.remove("selected").remove("best")
+            edit.apply()
+        }
+    }
     val version = MutableStateFlow(0)
     private val alias = "woomi.v1"
     private val key: SecretKey
@@ -123,16 +132,11 @@ class Vault(private val context: Context) {
         val id=str("selected")
         if(BuildConfig.PERSONAL && id.startsWith("sub-") && id.substringBeforeLast('-') in set("subs"))
             return Profile(id,str("subTitle","VPN"),"",0,false)
-        return if(BuildConfig.PERSONAL && (id=="pool-auto" || id=="pool-${slot()}" && slot()>0))
-            Profile(id,poolName(slot()),"",0,false)
-        else list().find{it.id==id}
+        return list().find { it.id == id }
     }
 
-    fun consent() = when {
-        selected()?.imported==true -> "providerConsent"
-        selected()?.shared==true -> "poolConsent"
-        else -> "disclosure"
-    }
+    fun consent() = if (selected()?.imported == true) "providerConsent" else "disclosure"
+
     fun subscription(id:String):Subscription {
         require(id in set("subs"))
         return Subscription(id,JSONObject(open(id)))
@@ -179,10 +183,9 @@ class Vault(private val context: Context) {
     }
 
     @Synchronized
-    fun save(text: String, name: String, replace: String?, expected: String?): String {
+    fun save(text: String, name: String, replace: String?): String {
         val conf = parseWG(text)
         val host = conf.peers.first().endpoint.get().host.lowercase()
-        require(expected.isNullOrBlank() || expected == host)
         val id = replace?.takeIf { it in set("ids") } ?: UUID.randomUUID().toString()
         val meta =
             JSONObject()
@@ -216,7 +219,7 @@ class Vault(private val context: Context) {
                 .remove("rtt$id")
                 .putStringSet("ids", set("ids") - id)
                 .putStringSet("fav", set("fav") - id)
-        if (id == str("selected")) e.putString("selected","").remove("poolConsent")
+        if (id == str("selected")) e.putString("selected","")
         e.apply()
         version.update { it + 1 }
     }
@@ -240,7 +243,6 @@ class Vault(private val context: Context) {
     }
 
     fun wipe() {
-        publicServers.value=emptyList()
         check(disk.edit().clear().commit())
         KeyStore.getInstance("AndroidKeyStore").apply {
             load(null)

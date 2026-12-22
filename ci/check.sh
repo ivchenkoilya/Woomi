@@ -1,9 +1,9 @@
 #!/bin/bash
 # Capture the installed, signed APK without any profile or traffic on screen.
 set -euo pipefail
-pkg=io.woomi.vpn.alive203
+pkg=io.woomi.vpn.alive204
 mkdir -p captures
-adb install -r WOOMI-VPN-2.0.3.apk
+adb install -r WOOMI-VPN-2.0.4.apk
 adb shell wm size 1080x2340
 adb shell wm density 420
 adb shell cmd uimode night no
@@ -63,12 +63,14 @@ sleep 5
 capture 01-home
 touch_label 'Подключить' 'Connect'
 sleep 1
-capture 01-consent
-touch_label 'Отмена' 'Cancel'
-sleep 2
-touch_label 'Автовыбор' 'Automatic'
-sleep 3
 capture 02-servers
+touch_label 'Добавить' 'Add'
+sleep 2
+capture 02-import
+adb shell uiautomator dump /sdcard/woomi-ui.xml >/dev/null
+adb exec-out cat /sdcard/woomi-ui.xml | python3 ci/label.py 'Импорт' 'Import'
+adb shell input keyevent BACK
+sleep 1
 adb shell input keyevent BACK
 sleep 3
 touch_label 'Настройки' 'Settings'

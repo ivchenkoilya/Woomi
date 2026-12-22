@@ -146,7 +146,7 @@ fun Analytics(history:List<Visit>){
                 if(index>0)HorizontalDivider(color=Edge)
                 Row(Modifier.fillMaxWidth().clickable{expanded=!expanded}.padding(vertical=10.dp),
                     horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
-                    ServerMark(name,item.id.startsWith("pool-"),34.dp)
+                    ServerMark(name,diameter=34.dp)
                     Column(Modifier.weight(1f)){
                         Fit(placeTitle(name),16)
                         val stamp=Date(item.date)

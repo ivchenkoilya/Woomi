@@ -92,7 +92,7 @@ class Control : VpnService() {
         )
     }
 
-    private var sharedFd: ParcelFileDescriptor? = null
+    private var subscriptionFd: ParcelFileDescriptor? = null
     private var bound = false
     override fun onRevoke() { scope.launch { finish("revoked") } }
 
@@ -155,17 +155,16 @@ class Control : VpnService() {
                         val v = vault
                         if (!v.yes(v.consent())) return@launch finish("permission")
                         val saved = v.selected() ?: return@launch finish("profile")
-                        if ((saved.shared || saved.imported) && BuildConfig.PERSONAL) {
+                        if (saved.imported && BuildConfig.PERSONAL) {
                             if (VpnService.prepare(applicationContext)!=null) return@launch finish("permission")
                             while (!eligible()) {
                                 publish(Live(Phase.WAITING,id=saved.id))
                                 delay(2000)
                             }
-                            try { sharedSession(saved) }
+                            try { subscriptionSession(saved) }
                             catch(e:CancellationException){ throw e }
-                            catch(e:NoDirectory){finish("directory")}
                             catch(e:UnknownHostException){finish("resolve")}
-                            catch(e:Exception){ if(BuildConfig.DEBUG) android.util.Log.e("OrbitTest",e.javaClass.simpleName); finish(if(saved.imported)"provider" else "pool") }
+                            catch(e:Exception){ if(BuildConfig.DEBUG) android.util.Log.e("OrbitTest",e.javaClass.simpleName); finish("provider") }
                             return@launch
                         }
                         val p =
@@ -371,8 +370,8 @@ class Control : VpnService() {
         }
     }
 
-    private fun publicTun(): ParcelFileDescriptor {
-        val b = Builder().setSession("WOOMI · Public").setMtu(1400)
+    private fun subscriptionTun(): ParcelFileDescriptor {
+        val b = Builder().setSession("WOOMI · Subscription").setMtu(1400)
             .addAddress("10.116.0.2",32).addAddress("fd33:574f:4f4d::2",128)
             .addRoute("0.0.0.0",0).addRoute("::",0).addDnsServer("10.116.0.1")
         val packages = vault.set("apps") - packageName
@@ -386,39 +385,28 @@ class Control : VpnService() {
         return requireNotNull(b.establish())
     }
 
-    private suspend fun sharedSession(profile:Profile) {
+    private suspend fun subscriptionSession(profile:Profile) {
         publish(Live(Phase.STARTING,id=profile.id),true)
         samples.value=emptyList()
         Relay.bind(this)
         bound=true
-        val old=publicServers.value
-        val want = vault.slot()
-        val known = old.getOrNull(want-1)
-        val nodes = if(profile.imported)withContext(Dispatchers.IO){
-                        val group=vault.subscription(profile.id.substringBeforeLast('-'))
-                        listOf(group.keys.first{group.keyId(it)==profile.id}.resolve())
-                    }else if(known!=null && withContext(Dispatchers.IO){Relay.start(-1,known.args())>0}) old
-                    else findNodes { done,count->
-                        publish(Live(Phase.STARTING,id=profile.id,reason="$done/$count"))
-                    }
-        if(!profile.imported)publicServers.value=nodes
-        if(nodes.isEmpty())return finish("pool")
-        val first=if(profile.imported)nodes.first() else nodes.getOrNull(want-1)?:nodes.first()
-        val attempts=(listOf(first)+nodes).distinctBy{it.ip}
+        val node = withContext(Dispatchers.IO) {
+            val group = vault.subscription(profile.id.substringBeforeLast('-'))
+            group.keys.first { group.keyId(it) == profile.id }.resolve()
+        }
         var totalRx=0L
         var totalTx=0L
         currentCoroutineContext().ensureActive()
-        val fd=publicTun()
-        sharedFd=fd
+        val fd=subscriptionTun()
+        subscriptionFd=fd
         val dns = setOf(android.net.InetAddresses.parseNumericAddress("10.116.0.1"))
-        val sequence = if(vault.yes("retry",true)) attempts + attempts + attempts else attempts.take(1)
-        for((indexInSequence,node) in sequence.withIndex()) {
+        val retries = if (vault.yes("retry", true)) 2 else 0
+        for (indexInSequence in 0..retries) {
             if(indexInSequence>0) delay(1250L*minOf(indexInSequence,5))
             currentCoroutineContext().ensureActive()
             check(Relay.start(fd.fd,node.args())==0)
-            val index=nodes.indexOf(node)+1
             var s=Live(Phase.CHECKING,id=profile.id,relay=node.ip,protocol=node.protocol,dns="Cloudflare / Google · DoH",
-                locked=isLockdownEnabled,always=isAlwaysOn,reason=index.toString(),rx=totalRx,tx=totalTx)
+                locked=isLockdownEnabled,always=isAlwaysOn,rx=totalRx,tx=totalTx)
             publish(s,true)
             var last=SystemClock.elapsedRealtime()
             var next=0L
@@ -478,7 +466,7 @@ class Control : VpnService() {
             Relay.stop()
             if(!vault.yes("retry",true))break
         }
-        finish(if(profile.imported)"provider" else "path")
+        finish("provider")
     }
 
     private fun shutdownTunnel() {
@@ -492,14 +480,14 @@ class Control : VpnService() {
                     (SystemClock.elapsedRealtime() - began) / 1000,
                     s.rx,
                     s.tx,
-                    vault.selected()?.title(vault).orEmpty(),s.time ?: -1,s.id,
+                    vault.selected()?.name.orEmpty(),s.time ?: -1,s.id,
                 )
             )
         hadPeer = false
         if (bound) {
             Relay.stop()
-            sharedFd?.close()
-            sharedFd=null
+            subscriptionFd?.close()
+            subscriptionFd=null
             Relay.bind(null)
             bound=false
         }

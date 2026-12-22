@@ -63,9 +63,19 @@ class LocalTest {
         assertEquals("Oslo",v.selected()?.name)
         assertEquals(fakeUrl,v.subscription(result.id).source)
         check(!v.str(result.id).contains("example.org"))
+        // A stale public slot must never reconnect or remove a user subscription.
+        for (legacy in listOf("pool-auto","pool-1","pool-5")) {
+            v.put("selected",legacy)
+            v.put("poolConsent",true)
+            val migrated=Vault(ctx)
+            assertNull(migrated.selected())
+            assertFalse(migrated.yes("poolConsent"))
+            assertEquals("",migrated.str("selected"))
+            assertEquals(fakeUrl,migrated.subscription(result.id).source)
+        }
         v.deleteBook(result.id)
         assertTrue(v.set("subs").isEmpty())
-        val id = v.save(config, "CI", null, null)
+        val id = v.save(config, "CI", null)
         check(v.config(id).`interface`.keyPair.publicKey == pair.publicKey)
         val file = File(ctx.filesDir, "client.pub")
         file.writeText(pair.publicKey.toBase64())
@@ -125,7 +135,7 @@ class LocalTest {
                 v.put("mode",0)
                 val internet=config.replace("10.77.66.1/32","0.0.0.0/0")
                     .replace("[Peer]","DNS = 10.77.66.1\n[Peer]")
-                v.save(internet,"CI full",id,null)
+                v.save(internet,"CI full",id)
                 v.put("disclosure",true)
                 ctx.command("on")
                 for(attempt in 1..50){
@@ -180,57 +190,5 @@ class LocalTest {
             v.delete(id)
         }
         assertEquals(Phase.OFF, state.value.phase)
-    }
-
-    // Explicit, isolated smoke test on an empty Android emulator. Only the test
-    // app is active. The host runner never routes via the volunteer network.
-    @Test fun publicInternet(){
-        val ins=InstrumentationRegistry.getInstrumentation()
-        Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("egress")=="yes")
-        val ctx=ins.targetContext.applicationContext
-        val v=ctx.vault
-        check(v.list().isEmpty())
-        check(VpnService.prepare(ctx)==null)
-        v.put("mode",1)
-        v.put("apps",setOf("com.android.settings"))
-        v.put("poolConsent",true)
-        v.put("selected","pool-auto")
-        v.put("fx",0)
-        ctx.startActivity(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        Thread.sleep(2000)
-        val results=mutableSetOf<String>()
-        val report=File(ctx.filesDir,"egress.txt")
-        report.writeText("Beginning availability checks\n")
-        for (n in 0..1) {
-            if(n==1){
-                if(publicServers.value.size<2) break
-                val other=publicServers.value.filter{it.ip !in results}
-                val picked=other.firstOrNull{it.protocol.startsWith("VLESS")} ?: other.first()
-                v.put("selected","pool-${publicServers.value.indexOf(picked)+1}")
-            }
-            ctx.command("on")
-            try{
-                var previous=Phase.OFF
-                for(attempt in 0..80){
-                    Thread.sleep(1000)
-                    val s=state.value
-                    if(s.phase!=previous){
-                        report.appendText("pool=${publicServers.value.size} state=${s.phase} reason=${s.reason} protocol=${s.protocol} in=${s.rx} out=${s.tx} HTTPS=${s.time}\n")
-                        previous=s.phase
-                    }
-                    if(s.phase==Phase.ONLINE){
-                        check(s.rx>0 && s.tx>0 && s.time!=null && s.relay.isNotEmpty())
-                        results.add(s.relay)
-                        break
-                    }
-                    if(s.phase==Phase.FAILED)break
-                }
-            }finally{
-                ctx.command("stop");Thread.sleep(2300)
-                check(state.value.phase==Phase.OFF)
-            }
-        }
-        report.appendText("Distinct confirmed relays = ${results.size}\n")
-        assertEquals(report.readText(),2,results.size)
     }
 }

@@ -29,7 +29,7 @@ class RouteKey(val raw:String, val title:String,val address:String,val port:Int,
         val ip=if(hostname.matches(address)) InetAddress.getAllByName(address).asSequence()
             .filterIsInstance<Inet4Address>().mapNotNull{it.hostAddress}.firstOrNull{publicHost(it)}
             ?: throw UnknownHostException() else address
-        return numericNode("$ip:$port",method,credentials).also{it.kind=protocol}
+        return numericNode("$ip:$port",method,credentials,protocol)
     }
     val datagramOnly get()=protocol=="Hysteria 2"
     fun latency():Int = runCatching {
@@ -342,7 +342,7 @@ fun fetchSubscription(text:String):Subscription {
         val c=url.openConnection(java.net.Proxy.NO_PROXY) as HttpsURLConnection
         try {
             c.connectTimeout=6500;c.readTimeout=8500;c.instanceFollowRedirects=false;c.useCaches=false
-            c.setRequestProperty("User-Agent","Woomi/2.0.3 (Android)")
+            c.setRequestProperty("User-Agent","Woomi/2.0.4 (Android)")
             c.setRequestProperty("Accept","text/plain, application/json, application/yaml, */*")
             val code=c.responseCode
             if(code in listOf(301,302,303,307,308)){
